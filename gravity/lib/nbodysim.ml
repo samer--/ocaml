@@ -135,15 +135,14 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
             | Disc (r,pt) -> (pt, float r));
           Cairo.fill cr);
         (* ring highlight around the selected body *)
-        (position_of_nth s0 state.selected, 2.0 *. pixel)
-        |> circle cr (List.nth colours state.selected);
+        let sx, sy = position_of_nth s0 state.selected in
+        circle cr (List.nth colours state.selected) ((sx, sy), 2.0 *. pixel);
         Cairo.set_line_width cr (0.75 *. pixel);
         Cairo.stroke cr;
         (* thrust direction line from the selected body *)
-        let bx, by = position_of_nth s0 state.selected in
-        let a = state.thrust_angle and len = 6.0 *. pixel in
-        Cairo.move_to cr bx by;
-        Cairo.line_to cr (bx +. len *. cos a) (by +. len *. sin a);
+        let a = state.thrust_angle and len = 5.0 *. pixel in
+        Cairo.move_to cr sx sy;
+        Cairo.line_to cr (sx +. len *. cos a) (sy +. len *. sin a);
         Cairo.stroke cr);
 
     let energy = energy_of_state s0 in
