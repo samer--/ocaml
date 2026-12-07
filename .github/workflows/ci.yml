@@ -22,7 +22,7 @@ jobs:
       - name: Set up OCaml
         uses: ocaml/setup-ocaml@v2
         with:
-          ocaml-compiler: "4.14.1"
+          ocaml-compiler: "4.14.2"
 
       - name: Install opam dependencies
         run: opam install . --deps-only --with-test
