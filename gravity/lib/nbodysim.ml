@@ -14,6 +14,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; t_last: float (* physical time of last frame *)
                 ; stop: bool
                 ; focus: int option
+                ; show_help: bool
                 }
 
 type shape = Point of (float * float)
@@ -49,6 +50,83 @@ let display cx cy kx (ox,oy) cr colours shapes =
 let state_machine (energy_of_state, advance, s0) colours spf t_start =
 
   let position_of_nth (pos,_) i = List.nth pos i in
+
+  let adjust factor a n =
+    (* multiply n by approx factor, keeping n an integer and a/n constant *)
+    let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
+    a *. (adjusted_n /. Float.of_int n), int_of_float adjusted_n
+  in
+  let adjust' factor a n =
+    (* multiply n by approx factor, keeping n an integer and a*n constant *)
+    let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
+    a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
+  in
+
+  let bindings =
+    [ ('<',  "slower frame rate (more steps per frame)",
+       fun s -> let spf_target, n_steps = adjust 1.25 s.spf_target s.n_steps in {s with spf_target; n_steps})
+    ; ('>',  "faster frame rate (fewer steps per frame)",
+       fun s -> let spf_target, n_steps = adjust 0.8  s.spf_target s.n_steps in {s with spf_target; n_steps})
+    ; ('[',  "coarser integration (larger time step)",
+       fun s -> let dt, n_steps = adjust' 0.5 s.dt s.n_steps in {s with dt; n_steps})
+    ; (']',  "finer integration (smaller time step)",
+       fun s -> let dt, n_steps = adjust' 2.0 s.dt s.n_steps in {s with dt; n_steps})
+    ; ('_',  "speed up simulated time",
+       fun s -> let q, n_steps = adjust' 1.25 1.25 s.n_steps in {s with dt = q *. s.dt; n_steps})
+    ; ('+',  "slow down simulated time",
+       fun s -> let q, n_steps = adjust' 0.8 0.8 s.n_steps in {s with dt = q *. s.dt; n_steps})
+    ; ('r',  "reverse time", fun s -> {s with dt=(report "dt" (~-.(s.dt)))})
+    ; ('-',  "zoom out", fun s -> {s with kx=s.kx/.1.25})
+    ; ('=',  "zoom in", fun s -> {s with kx=s.kx*.1.25})
+    ; ('i',  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
+    ; ('0',  "centre view on origin", fun s -> {s with focus=None})
+    ; ('1',  "centre view on body 1", fun s -> {s with focus=Some 0})
+    ; ('2',  "centre view on body 2", fun s -> {s with focus=Some 1})
+    ; ('3',  "centre view on body 3", fun s -> {s with focus=Some 2})
+    ; ('4',  "centre view on body 4", fun s -> {s with focus=Some 3})
+    ; ('h',  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
+    ; ('q',  "quit", fun s -> {s with stop=true})
+    ]
+  in
+
+  let split n l =
+    let rec take k acc = function
+      | l when k = 0 -> List.rev acc, l
+      | x::xs -> take (k-1) (x::acc) xs
+      | [] -> List.rev acc, []
+    in take n [] l
+  in
+
+  let draw_help (width,height) cr =
+    (* dim the simulation behind the help *)
+    Cairo.set_source_rgba cr 0.0 0.0 0.0 0.5;
+    Cairo.rectangle cr 0. 0. ~w:width ~h:height;
+    Cairo.fill cr;
+
+    let title = "Key bindings" in
+    Cairo.set_source_rgb cr 1.0 1.0 1.0;
+    Cairo.set_font_size cr 26.;
+    let te = Cairo.text_extents cr title in
+    Cairo.move_to cr ((width -. te.width) /. 2.) 50.;
+    Cairo.show_text cr title;
+
+    (* two columns of (key, description) lines *)
+    let n_left = (List.length bindings + 1) / 2 in
+    let left, right = split n_left bindings in
+    let line_h = 26. and x0 = 60. and y0 = 110. in
+    let col_width = (width -. x0 *. 2.) /. 2. in
+    let draw_col entries x =
+      List.iteri (fun i (key, desc, _) ->
+        let y = y0 +. float_of_int i *. line_h in
+        Cairo.set_source_rgb cr 1.0 1.0 1.0;
+        Cairo.set_font_size cr 16.;
+        Cairo.move_to cr x y;
+        Cairo.show_text cr (String.make 1 key ^ "   " ^ desc)) entries
+    in
+    draw_col left x0;
+    draw_col right (x0 +. col_width)
+  in
+
   let draw (width,height) cr state =
     let t0,s0 = state.ds in
     let origin = match state.focus with
@@ -68,37 +146,17 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     Cairo.move_to cr 8. (height -. 8.);
     Cairo.set_font_size cr 18.;
     Cairo.show_text cr text;
-    { state with ds=iterate state.n_steps (advance state.dt) state.ds;
-                 t_last=t_now; spf_actual} in
+    if state.show_help then begin
+      draw_help (width,height) cr;
+      { state with t_last=t_now; spf_actual }
+    end else
+      { state with ds=iterate state.n_steps (advance state.dt) state.ds;
+                   t_last=t_now; spf_actual} in
 
-  let adjust factor a n =
-    (* multiply n by approx factor, keeping n an integer and a/n constant *)
-    let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
-    a *. (adjusted_n /. Float.of_int n), int_of_float adjusted_n
-  in
-  let adjust' factor a n =
-    (* multiply n by approx factor, keeping n an integer and a*n constant *)
-    let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
-    a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
-  in
-  let handle s = function
-    | 'q' -> {s with stop=true}
-    | '>' -> let spf_target, n_steps = adjust 0.8  s.spf_target s.n_steps in {s with spf_target; n_steps}
-    | '<' -> let spf_target, n_steps = adjust 1.25 s.spf_target s.n_steps in {s with spf_target; n_steps}
-    | '+' -> let q, n_steps = adjust' 0.8 0.8 s.n_steps in {s with dt = q *. s.dt; n_steps}
-    | '_' -> let q, n_steps = adjust' 1.25 1.25 s.n_steps in {s with dt = q *. s.dt; n_steps}
-    | '[' -> let dt, n_steps = adjust' 0.5 s.dt s.n_steps in {s with dt; n_steps}
-    | ']' -> let dt, n_steps = adjust' 2.0 s.dt s.n_steps in {s with dt; n_steps}
-    | 'r' -> {s with dt=(report "dt" (~-.(s.dt)))}
-    | '-' -> {s with kx=s.kx/.1.25}
-    | '=' -> {s with kx=s.kx*.1.25}
-    | 'i' -> {s with ds=(0.0,s0)}
-    | '0' -> {s with focus=None}
-    | '1' -> {s with focus=Some 0}
-    | '2' -> {s with focus=Some 1}
-    | '3' -> {s with focus=Some 2}
-    | '4' -> {s with focus=Some 3}
-    | _   -> raise IgnoredKey
+  let handle s char =
+    match List.find_opt (fun (key,_,_) -> key = char) bindings with
+    | Some (_,_,hand) -> hand s
+    | None -> raise IgnoredKey
   in
 
   let key_press s ev =
@@ -109,7 +167,8 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
   in
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
-    ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None},
+    ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
+    ; show_help=false},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
