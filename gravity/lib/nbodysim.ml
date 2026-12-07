@@ -5,6 +5,8 @@ let report name x = Printf.printf "\n%s = %f\n%!" name x; x
 
 exception IgnoredKey
 
+let next_body n i = (i + 1) mod n
+
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
@@ -15,6 +17,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; stop: bool
                 ; focus: int option
                 ; show_help: bool
+                ; selected: int
                 }
 
 type shape = Point of (float * float)
@@ -84,6 +87,7 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     ; ('2',  "centre view on body 2", fun s -> {s with focus=Some 1})
     ; ('3',  "centre view on body 3", fun s -> {s with focus=Some 2})
     ; ('4',  "centre view on body 4", fun s -> {s with focus=Some 3})
+    ; ('n',  "select next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
     ; ('h',  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; ('q',  "quit", fun s -> {s with stop=true})
     ]
@@ -134,6 +138,18 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
       | Some i -> position_of_nth s0 i in
     state.ds |> render |> display (width/.2.) (height/.2.) state.kx origin cr colours;
 
+    (* ring highlight around the selected body *)
+    let pixel = uncurry max (Cairo.device_to_user_distance cr 3.0 3.0) in
+    let bx, by = position_of_nth s0 state.selected in
+    let ox, oy = origin in
+    let sx = (width /. 2.) +. state.kx *. (bx -. ox) in
+    let sy = (height /. 2.) -. state.kx *. (by -. oy) in
+    let (r,g,b) = List.nth colours state.selected in
+    Cairo.set_source_rgb cr r g b;
+    Cairo.set_line_width cr 2.0;
+    Cairo.arc cr sx sy ~r:(2.5 *. pixel) ~a1:0. ~a2:two_pi;
+    Cairo.stroke cr;
+
     let energy = energy_of_state s0 in
     let t_now = get_time () in
     let spf_actual = 0.98 *. state.spf_actual +. 0.02 *. (t_now -. state.t_last) in
@@ -168,7 +184,7 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false},
+    ; show_help=false; selected=0},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
