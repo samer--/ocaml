@@ -1,0 +1,3 @@
+(test
+ (name next_body)
+ (libraries gravlib))

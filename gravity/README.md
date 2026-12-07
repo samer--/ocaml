@@ -68,10 +68,8 @@ The keyboard commands are
     '=' -> zoom in
     'i' -> return to initial positions and velocities
     '0' -> centre view on origin (initial view)
-    '1' -> centre view on first object
-    '2' -> centre view on second object
-    '3' -> centre view on third object
-    '4' -> centre view on fourth object
+    'n' -> select the next body
+    'c' -> centre view on the selected body
 
 ## Running from OCaml command line
 
