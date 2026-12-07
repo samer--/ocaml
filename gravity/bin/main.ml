@@ -186,7 +186,8 @@ let cmd =
     `S "  =     zoom in";
     `S "  i     return to initial positions and velocities";
     `S "  0     centre view on origin";
-    `S "  1-4   centre view on body 1-4";
+    `S "  n     select the next body";
+    `S "  c     centre view on the selected body";
     `S Manpage.s_examples;
     `P "$(b,gravity --system sun-planet-moons --integrator verlet)";
     `P "$(b,gravity -s three-body -i sym4 --fps 50 --softness 0.002)";
