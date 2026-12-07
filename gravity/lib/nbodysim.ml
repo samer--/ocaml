@@ -23,30 +23,17 @@ type 's state = { kx: float (* spatial zoom factor *)
 type shape = Point of (float * float)
            | Disc of int * (float * float)
 
-let render (_t0,(pos, _)) =
-  let render1 (x,y) = Point (x,y) in
-  List.map render1 pos
-
-let fill_circle cr ((x,y), r) =
+let circle cr (red,green,blue) ((x,y), r) =
+  Cairo.set_source_rgb cr red green blue;
   Cairo.arc cr x y ~r ~a1:0. ~a2:two_pi;
-  Cairo.Path.close cr;
-  Cairo.fill cr
+  Cairo.Path.close cr
 
-let display cx cy kx (ox,oy) cr colours shapes =
-  let pixel cr = uncurry max (Cairo.device_to_user_distance cr 3.0 3.0) in
-  let display1 a_pixel (colour, shape) =
-    let (r,g,b) = colour in begin
-      Cairo.set_source_rgb cr r g b;
-      fill_circle cr (match shape with
-        | Point pt    -> (pt, a_pixel);
-        | Disc (r,pt) -> (pt, float r))
-      end in
-
+let in_world_coordinates cx cy kx (ox,oy) cr f =
   Cairo.save cr;
   Cairo.translate cr cx cy;
   Cairo.scale cr kx (~-.kx);
   Cairo.translate cr (~-.ox) (~-.oy);
-  List.iter (display1 (pixel cr)) (List.combine colours shapes);
+  f cr (uncurry max (Cairo.device_to_user_distance cr 3.0 3.0));
   Cairo.restore cr
 
 
@@ -132,20 +119,23 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     let t0,s0 = state.ds in
     let origin = match state.focus with
       | None -> (0.0,0.0)
-      | Some i -> position_of_nth s0 i in
-    state.ds |> render |> display (width/.2.) (height/.2.) state.kx origin cr colours;
-
-    (* ring highlight around the selected body *)
-    let pixel = uncurry max (Cairo.device_to_user_distance cr 3.0 3.0) in
-    let bx, by = position_of_nth s0 state.selected in
-    let ox, oy = origin in
-    let sx = (width /. 2.) +. state.kx *. (bx -. ox) in
-    let sy = (height /. 2.) -. state.kx *. (by -. oy) in
-    let (r,g,b) = List.nth colours state.selected in
-    Cairo.set_source_rgb cr r g b;
-    Cairo.set_line_width cr 2.0;
-    Cairo.arc cr sx sy ~r:(2.5 *. pixel) ~a1:0. ~a2:two_pi;
-    Cairo.stroke cr;
+      | Some i -> position_of_nth s0 i
+    in
+    in_world_coordinates (width/.2.) (height/.2.) state.kx origin cr
+      (fun cr pixel ->
+        let (_, (pos, _)) = state.ds in
+        pos |> List.map (fun (x,y) -> Point (x,y))
+        |> List.combine colours
+        |> List.iter (fun (colour, shape) ->
+          circle cr colour (match shape with
+            | Point pt    -> (pt, pixel)
+            | Disc (r,pt) -> (pt, float r));
+          Cairo.fill cr);
+        (* ring highlight around the selected body *)
+        (position_of_nth s0 state.selected, 2.0 *. pixel)
+        |> circle cr (List.nth colours state.selected);
+        Cairo.set_line_width cr (0.75 *. pixel);
+        Cairo.stroke cr);
 
     let energy = energy_of_state s0 in
     let t_now = get_time () in
