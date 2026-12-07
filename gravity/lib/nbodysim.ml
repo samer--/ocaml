@@ -14,6 +14,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; t_last: float (* physical time of last frame *)
                 ; stop: bool
                 ; focus: int option
+                ; show_help: bool
                 }
 
 type shape = Point of (float * float)
@@ -49,6 +50,63 @@ let display cx cy kx (ox,oy) cr colours shapes =
 let state_machine (energy_of_state, advance, s0) colours spf t_start =
 
   let position_of_nth (pos,_) i = List.nth pos i in
+
+  let help_entries =
+    [ "q",  "quit"
+    ; "<",  "slower frame rate (more steps per frame)"
+    ; ">",  "faster frame rate (fewer steps per frame)"
+    ; "[",  "coarser integration (larger time step)"
+    ; "]",  "finer integration (smaller time step)"
+    ; "_",  "speed up simulated time"
+    ; "+",  "slow down simulated time"
+    ; "r",  "reverse time"
+    ; "-",  "zoom out"
+    ; "=",  "zoom in"
+    ; "i",  "reset to initial positions and velocities"
+    ; "0",  "centre view on origin"
+    ; "1-4","centre view on body 1-4"
+    ; "h",  "toggle this help screen"
+    ]
+  in
+
+  let split n l =
+    let rec take k acc = function
+      | l when k = 0 -> List.rev acc, l
+      | x::xs -> take (k-1) (x::acc) xs
+      | [] -> List.rev acc, []
+    in take n [] l
+  in
+
+  let draw_help (width,height) cr =
+    (* dim the simulation behind the help *)
+    Cairo.set_source_rgba cr 0.0 0.0 0.0 0.5;
+    Cairo.rectangle cr 0. 0. ~w:width ~h:height;
+    Cairo.fill cr;
+
+    let title = "Key bindings" in
+    Cairo.set_source_rgb cr 1.0 1.0 1.0;
+    Cairo.set_font_size cr 26.;
+    let te = Cairo.text_extents cr title in
+    Cairo.move_to cr ((width -. te.width) /. 2.) 50.;
+    Cairo.show_text cr title;
+
+    (* two columns of (key, description) lines *)
+    let n_left = (List.length help_entries + 1) / 2 in
+    let left, right = split n_left help_entries in
+    let line_h = 26. and x0 = 60. and y0 = 110. in
+    let col_width = (width -. x0 *. 2.) /. 2. in
+    let draw_col entries x =
+      List.iteri (fun i (key, desc) ->
+        let y = y0 +. float_of_int i *. line_h in
+        Cairo.set_source_rgb cr 1.0 1.0 1.0;
+        Cairo.set_font_size cr 16.;
+        Cairo.move_to cr x y;
+        Cairo.show_text cr (key ^ "   " ^ desc)) entries
+    in
+    draw_col left x0;
+    draw_col right (x0 +. col_width)
+  in
+
   let draw (width,height) cr state =
     let t0,s0 = state.ds in
     let origin = match state.focus with
@@ -68,8 +126,12 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     Cairo.move_to cr 8. (height -. 8.);
     Cairo.set_font_size cr 18.;
     Cairo.show_text cr text;
-    { state with ds=iterate state.n_steps (advance state.dt) state.ds;
-                 t_last=t_now; spf_actual} in
+    if state.show_help then begin
+      draw_help (width,height) cr;
+      { state with t_last=t_now; spf_actual }
+    end else
+      { state with ds=iterate state.n_steps (advance state.dt) state.ds;
+                   t_last=t_now; spf_actual} in
 
   let adjust factor a n =
     (* multiply n by approx factor, keeping n an integer and a/n constant *)
@@ -81,6 +143,7 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
     a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
   in
+
   let handle s = function
     | 'q' -> {s with stop=true}
     | '>' -> let spf_target, n_steps = adjust 0.8  s.spf_target s.n_steps in {s with spf_target; n_steps}
@@ -98,6 +161,7 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     | '2' -> {s with focus=Some 1}
     | '3' -> {s with focus=Some 2}
     | '4' -> {s with focus=Some 3}
+    | 'h' -> {s with show_help = not s.show_help}
     | _   -> raise IgnoredKey
   in
 
@@ -109,7 +173,8 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
   in
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
-    ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None},
+    ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
+    ; show_help=false},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
