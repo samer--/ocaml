@@ -18,6 +18,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; focus: int option
                 ; show_help: bool
                 ; selected: int
+                ; thrust_angle: float (* radians *)
                 }
 
 type shape = Point of (float * float)
@@ -72,6 +73,8 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     ; ('0',  "centre view on origin", fun s -> {s with focus=None})
     ; ('c',  "centre view on selected body", fun s -> {s with focus = Some s.selected})
     ; ('n',  "select next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
+    ; ('a',  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = s.thrust_angle +. (two_pi /. 64.)})
+    ; ('d',  "rotate thrust direction clockwise", fun s -> {s with thrust_angle = s.thrust_angle -. (two_pi /. 64.)})
     ; ('h',  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; ('q',  "quit", fun s -> {s with stop=true})
     ]
@@ -135,6 +138,12 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
         (position_of_nth s0 state.selected, 2.0 *. pixel)
         |> circle cr (List.nth colours state.selected);
         Cairo.set_line_width cr (0.75 *. pixel);
+        Cairo.stroke cr;
+        (* thrust direction line from the selected body *)
+        let bx, by = position_of_nth s0 state.selected in
+        let a = state.thrust_angle and len = 6.0 *. pixel in
+        Cairo.move_to cr bx by;
+        Cairo.line_to cr (bx +. len *. cos a) (by +. len *. sin a);
         Cairo.stroke cr);
 
     let energy = energy_of_state s0 in
@@ -171,7 +180,7 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0},
+    ; show_help=false; selected=0; thrust_angle=0.0},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
