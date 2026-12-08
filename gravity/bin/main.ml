@@ -130,6 +130,7 @@ let run system_idx integrator_idx fps0 softness bench_iters =
   let open Utils in
   let module GravSim = Gravity.Sim2D (val (List.nth integrators integrator_idx)) in
   let colours, bodies = unzip (List.nth systems system_idx) in
+  let masses = List.map (fun (m,_,_) -> m) bodies in
   let sys = GravSim.system softness bodies in
 
   match bench_iters with
@@ -149,7 +150,7 @@ let run system_idx integrator_idx fps0 softness bench_iters =
   | None ->
     let open Gtktools in
     with_system setup_pixmap_backing animate_with_loop
-                (Nbodysim.gtk_system (1.0 /. fps0) colours sys)
+                (Nbodysim.gtk_system (1.0 /. fps0) colours masses sys)
 
 let cmd =
   let doc = "Gravitational motion simulator with symbolic equation derivation." in

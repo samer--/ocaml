@@ -1,3 +1,7 @@
 (test
  (name next_body)
  (libraries gravlib))
+
+(test
+ (name thrust)
+ (libraries gravlib))

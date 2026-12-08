@@ -7,6 +7,19 @@ exception IgnoredKey
 
 let next_body n i = (i + 1) mod n
 
+let typical_speed masses momenta =
+  let speeds =
+    List.filter_map (fun (m, (x,y)) ->
+      if m > 0.0 then Some (sqrt (x*.x +. y*.y) /. m) else None)
+      (List.combine masses momenta)
+  in
+  let n = List.length speeds in
+  if n = 0 then 0.0
+  else List.fold_left (+.) 0.0 speeds /. float_of_int n
+
+let kick_momentum mass delta_v angle (x, y) =
+  (x +. mass *. delta_v *. cos angle, y +. mass *. delta_v *. sin angle)
+
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
@@ -38,9 +51,10 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
   Cairo.restore cr
 
 
-let state_machine (energy_of_state, advance, s0) colours spf t_start =
+let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let position_of_nth (pos,_) i = List.nth pos i in
+  let delta_v = 0.1 *. typical_speed masses (snd s0) in
 
   let adjust factor a n =
     (* multiply n by approx factor, keeping n an integer and a/n constant *)
@@ -75,6 +89,14 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
     ; ('n',  "select next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
     ; ('a',  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = s.thrust_angle +. (two_pi /. 64.)})
     ; ('d',  "rotate thrust direction clockwise", fun s -> {s with thrust_angle = s.thrust_angle -. (two_pi /. 64.)})
+    ; ('f',  "fire a kick of thrust on the selected body",
+       fun s ->
+         let t, (pos, mom) = s.ds in
+         let mass = List.nth masses s.selected in
+         let mom' = List.mapi (fun i (x,y) ->
+           if i = s.selected then kick_momentum mass delta_v s.thrust_angle (x,y)
+           else (x,y)) mom
+         in {s with ds = (t, (pos, mom'))})
     ; ('h',  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; ('q',  "quit", fun s -> {s with stop=true})
     ]
@@ -185,4 +207,4 @@ let state_machine (energy_of_state, advance, s0) colours spf t_start =
   (* end of state_machine *)
 
 let stop sref = (!sref).stop
-let gtk_system spf colours def = state_machine def colours spf (get_time ()  +. 0.5)
+let gtk_system spf colours masses def = state_machine def masses colours spf (get_time ()  +. 0.5)
