@@ -18,4 +18,29 @@ let () =
   let x, y = km 2.0 0.5 (Float.pi /. 2.0) (0.0, 0.0) in
   assert (close x 0.0 && close y 1.0);
   let x, y = km 1.0 2.0 Float.pi (0.0, 0.0) in
-  assert (close x (-2.0) && close y 0.0)
+  assert (close x (-2.0) && close y 0.0);
+  (* rotate: a quarter turn maps +x to +y and +y to -x *)
+  let x, y = Gravlib.Nbodysim.rotate (1.0, 0.0) (Float.pi /. 2.0) in
+  assert (close x 0.0 && close y 1.0);
+  let x, y = Gravlib.Nbodysim.rotate (0.0, 1.0) (Float.pi /. 2.0) in
+  assert (close x (-1.0) && close y 0.0);
+  (* normalize: unit vector, null vector stays null *)
+  let x, y = Gravlib.Nbodysim.normalize (3.0, 4.0) in
+  assert (close x 0.6 && close y 0.8);
+  let x, y = Gravlib.Nbodysim.normalize (0.0, 0.0) in
+  assert (x = 0.0 && y = 0.0);
+  (* thrust_direction *)
+  let td = Gravlib.Nbodysim.thrust_direction in
+  (* absolute: ignores the velocity, uses only the angle *)
+  let x, y = td Gravlib.Nbodysim.Absolute 0.0 (0.0, 1.0) in
+  assert (close x 1.0 && close y 0.0);
+  let x, y = td Gravlib.Nbodysim.Absolute (Float.pi /. 2.0) (1.0, 0.0) in
+  assert (close x 0.0 && close y 1.0);
+  (* tangential: angle zero follows the velocity direction *)
+  let x, y = td Gravlib.Nbodysim.Tangential 0.0 (0.0, 1.0) in
+  assert (close x 0.0 && close y 1.0);
+  let x, y = td Gravlib.Nbodysim.Tangential (Float.pi /. 2.0) (1.0, 0.0) in
+  assert (close x 0.0 && close y 1.0);
+  (* tangential with zero velocity falls back to the absolute direction *)
+  let x, y = td Gravlib.Nbodysim.Tangential 0.0 (0.0, 0.0) in
+  assert (close x 1.0 && close y 0.0)

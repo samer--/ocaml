@@ -20,6 +20,25 @@ let typical_speed masses momenta =
 let kick_momentum mass delta_v angle (x, y) =
   (x +. mass *. delta_v *. cos angle, y +. mass *. delta_v *. sin angle)
 
+type thrust_mode = Absolute | Tangential
+
+let rotate (vx, vy) angle =
+  let c = cos angle and s = sin angle in
+  (vx *. c -. vy *. s, vx *. s +. vy *. c)
+
+let normalize (x, y) =
+  let n = sqrt (x *. x +. y *. y) in
+  if n > 0.0 then (x /. n, y /. n) else (0.0, 0.0)
+
+let thrust_direction mode angle vdir =
+  let base = match mode with
+    | Absolute -> (1.0, 0.0)
+    | Tangential ->
+      let (x, y) = normalize vdir in
+      if x = 0.0 && y = 0.0 then (1.0, 0.0) else (x, y)
+  in
+  rotate base angle
+
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
@@ -32,6 +51,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; show_help: bool
                 ; selected: int
                 ; thrust_angle: float (* radians *)
+                ; thrust_mode: thrust_mode
                 }
 
 type shape = Point of (float * float)
@@ -93,10 +113,15 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
        fun s ->
          let t, (pos, mom) = s.ds in
          let mass = List.nth masses s.selected in
+         let (dx, dy) = thrust_direction s.thrust_mode s.thrust_angle (List.nth mom s.selected) in
          let mom' = List.mapi (fun i (x,y) ->
-           if i = s.selected then kick_momentum mass delta_v s.thrust_angle (x,y)
+           if i = s.selected then (x +. mass *. delta_v *. dx, y +. mass *. delta_v *. dy)
            else (x,y)) mom
          in {s with ds = (t, (pos, mom'))})
+    ; ('x',  "cycle thrust direction mode",
+       fun s -> {s with thrust_mode = match s.thrust_mode with
+         | Absolute -> Tangential
+         | Tangential -> Absolute})
     ; ('h',  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; ('q',  "quit", fun s -> {s with stop=true})
     ]
@@ -162,9 +187,12 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         Cairo.set_line_width cr (0.75 *. pixel);
         Cairo.stroke cr;
         (* thrust direction line from the selected body *)
-        let a = state.thrust_angle and len = 5.0 *. pixel in
+        let (dx, dy) =
+          thrust_direction state.thrust_mode state.thrust_angle
+            (List.nth (snd s0) state.selected)
+        and len = 5.0 *. pixel in
         Cairo.move_to cr sx sy;
-        Cairo.line_to cr (sx +. len *. cos a) (sy +. len *. sin a);
+        Cairo.line_to cr (sx +. len *. dx) (sy +. len *. dy);
         Cairo.stroke cr);
 
     let energy = energy_of_state s0 in
@@ -201,7 +229,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0; thrust_angle=0.0},
+    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Absolute},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
