@@ -155,6 +155,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
     let title = "Key bindings" in
     Cairo.set_source_rgb cr 1.0 1.0 1.0;
+    Cairo.select_font_face cr "Menlo";
     Cairo.set_font_size cr 26.;
     let te = Cairo.text_extents cr title in
     Cairo.move_to cr ((width -. te.width) /. 2.) 50.;
@@ -163,15 +164,15 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     (* two columns of (key, description) lines *)
     let n_left = (List.length bindings + 1) / 2 in
     let left, right = Utils.split_at n_left bindings in
-    let line_h = 26. and x0 = 60. and y0 = 110. in
+    let line_h = 22. and x0 = 30. and y0 = 110. in
     let col_width = (width -. x0 *. 2.) /. 2. in
     let draw_col entries x =
       List.iteri (fun i (_, label, desc, _) ->
         let y = y0 +. float_of_int i *. line_h in
         Cairo.set_source_rgb cr 1.0 1.0 1.0;
-        Cairo.set_font_size cr 16.;
+        Cairo.set_font_size cr 13.;
         Cairo.move_to cr x y;
-        Cairo.show_text cr (label ^ "   " ^ desc)) entries
+        Cairo.show_text cr (label ^ "  " ^ desc)) entries
     in
     draw_col left x0;
     draw_col right (x0 +. col_width)
