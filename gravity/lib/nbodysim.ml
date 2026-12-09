@@ -87,43 +87,46 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
   in
 
+  let apply_kick sign s =
+    let t, (pos, mom) = s.ds in
+    let mass = List.nth masses s.selected in
+    let (dx, dy) = thrust_direction s.thrust_mode s.thrust_angle (List.nth mom s.selected) in
+    let mom' = List.mapi (fun i (x,y) ->
+      if i = s.selected
+      then (x +. sign *. mass *. delta_v *. dx, y +. sign *. mass *. delta_v *. dy)
+      else (x,y)) mom
+    in {s with ds = (t, (pos, mom'))}
+  in
   let bindings =
-    [ ('<',  "slower frame rate (more steps per frame)",
+    [ (Char.code '<', "<",  "slower frame rate (more steps per frame)",
        fun s -> let spf_target, n_steps = adjust 1.25 s.spf_target s.n_steps in {s with spf_target; n_steps})
-    ; ('>',  "faster frame rate (fewer steps per frame)",
+    ; (Char.code '>', ">",  "faster frame rate (fewer steps per frame)",
        fun s -> let spf_target, n_steps = adjust 0.8  s.spf_target s.n_steps in {s with spf_target; n_steps})
-    ; ('[',  "coarser integration (larger time step)",
+    ; (Char.code '[', "[",  "coarser integration (larger time step)",
        fun s -> let dt, n_steps = adjust' 0.5 s.dt s.n_steps in {s with dt; n_steps})
-    ; (']',  "finer integration (smaller time step)",
+    ; (Char.code ']', "]",  "finer integration (smaller time step)",
        fun s -> let dt, n_steps = adjust' 2.0 s.dt s.n_steps in {s with dt; n_steps})
-    ; ('_',  "speed up simulated time",
+    ; (Char.code '_', "_",  "speed up simulated time",
        fun s -> let q, n_steps = adjust' 1.25 1.25 s.n_steps in {s with dt = q *. s.dt; n_steps})
-    ; ('+',  "slow down simulated time",
+    ; (Char.code '+', "+",  "slow down simulated time",
        fun s -> let q, n_steps = adjust' 0.8 0.8 s.n_steps in {s with dt = q *. s.dt; n_steps})
-    ; ('r',  "reverse time", fun s -> {s with dt=(report "dt" (~-.(s.dt)))})
-    ; ('-',  "zoom out", fun s -> {s with kx=s.kx/.1.25})
-    ; ('=',  "zoom in", fun s -> {s with kx=s.kx*.1.25})
-    ; ('i',  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
-    ; ('0',  "centre view on origin", fun s -> {s with focus=None})
-    ; ('c',  "centre view on selected body", fun s -> {s with focus = Some s.selected})
-    ; ('n',  "select next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
-    ; ('a',  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = s.thrust_angle +. (two_pi /. 64.)})
-    ; ('d',  "rotate thrust direction clockwise", fun s -> {s with thrust_angle = s.thrust_angle -. (two_pi /. 64.)})
-    ; ('f',  "fire a kick of thrust on the selected body",
-       fun s ->
-         let t, (pos, mom) = s.ds in
-         let mass = List.nth masses s.selected in
-         let (dx, dy) = thrust_direction s.thrust_mode s.thrust_angle (List.nth mom s.selected) in
-         let mom' = List.mapi (fun i (x,y) ->
-           if i = s.selected then (x +. mass *. delta_v *. dx, y +. mass *. delta_v *. dy)
-           else (x,y)) mom
-         in {s with ds = (t, (pos, mom'))})
-    ; ('x',  "cycle thrust direction mode",
+    ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(report "dt" (~-.(s.dt)))})
+    ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
+    ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
+    ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
+    ; (GdkKeysyms._Tab, "Tab",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
+    ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
+    ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
+    ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = s.thrust_angle +. (two_pi /. 64.)})
+    ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", fun s -> {s with thrust_angle = s.thrust_angle -. (two_pi /. 64.)})
+    ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
+    ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
+    ; (Char.code 'x', "x",  "cycle thrust direction mode",
        fun s -> {s with thrust_mode = match s.thrust_mode with
          | Absolute -> Tangential
          | Tangential -> Absolute})
-    ; ('h',  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
-    ; ('q',  "quit", fun s -> {s with stop=true})
+    ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
+    ; (Char.code 'q', "q",  "quit", fun s -> {s with stop=true})
     ]
   in
 
@@ -154,12 +157,12 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let line_h = 26. and x0 = 60. and y0 = 110. in
     let col_width = (width -. x0 *. 2.) /. 2. in
     let draw_col entries x =
-      List.iteri (fun i (key, desc, _) ->
+      List.iteri (fun i (_, label, desc, _) ->
         let y = y0 +. float_of_int i *. line_h in
         Cairo.set_source_rgb cr 1.0 1.0 1.0;
         Cairo.set_font_size cr 16.;
         Cairo.move_to cr x y;
-        Cairo.show_text cr (String.make 1 key ^ "   " ^ desc)) entries
+        Cairo.show_text cr (label ^ "   " ^ desc)) entries
     in
     draw_col left x0;
     draw_col right (x0 +. col_width)
@@ -214,16 +217,16 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       { state with ds=iterate state.n_steps (advance state.dt) state.ds;
                    t_last=t_now; spf_actual} in
 
-  let handle s char =
-    match List.find_opt (fun (key,_,_) -> key = char) bindings with
-    | Some (_,_,hand) -> hand s
+  let handle s code =
+    match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
+    | Some (_,_,_,hand) -> hand s
     | None -> raise IgnoredKey
   in
 
   let key_press s ev =
     let code, _ = GdkEvent.Key.(keyval ev, string ev) in
     (* Printf.printf "keypress %d (%s)\n%!" code str; *)
-    try handle s (Char.chr code), true
+    try handle s code, true
     with IgnoredKey -> s, true
   in
   let n_steps = 32 in

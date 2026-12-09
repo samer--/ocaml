@@ -68,8 +68,12 @@ The keyboard commands are
     '=' -> zoom in
     'i' -> return to initial positions and velocities
     '0' -> centre view on origin (initial view)
-    'n' -> select the next body
+    Tab -> select the next body
     'c' -> centre view on the selected body
+    Left / Right arrow -> rotate the thrust direction
+    Up arrow -> apply a forward thrust kick
+    Down arrow -> apply a reverse thrust kick
+    'x' -> cycle the thrust direction mode (absolute or tangential)
 
 ## Running from OCaml command line
 
