@@ -43,4 +43,14 @@ let () =
   assert (close x 0.0 && close y 1.0);
   (* tangential with zero velocity falls back to the absolute direction *)
   let x, y = td Gravlib.Nbodysim.Tangential 0.0 (0.0, 0.0) in
-  assert (close x 1.0 && close y 0.0)
+  assert (close x 1.0 && close y 0.0);
+  (* wrap_angle: keeps the angle in the canonical -pi to +pi range *)
+  let wrap = Gravlib.Nbodysim.wrap_angle in
+  let two_pi = 2.0 *. Float.pi in
+  assert (close (wrap 0.0) 0.0);
+  assert (close (wrap Float.pi) Float.pi);
+  assert (close (wrap (-.Float.pi)) (-.Float.pi));
+  assert (close (wrap (1.5 *. Float.pi)) (-0.5 *. Float.pi));
+  assert (close (wrap (-1.5 *. Float.pi)) (0.5 *. Float.pi));
+  assert (close (wrap (two_pi +. 0.25)) 0.25);
+  assert (close (wrap (-.two_pi -. 0.25)) (-0.25))

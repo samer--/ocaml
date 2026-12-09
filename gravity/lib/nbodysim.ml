@@ -39,6 +39,12 @@ let thrust_direction mode angle vdir =
   in
   rotate base angle
 
+let wrap_angle a =
+  let y = Float.rem a two_pi in
+  if y > Float.pi then y -. two_pi
+  else if y < -.Float.pi then y +. two_pi
+  else y
+
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
@@ -117,8 +123,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (GdkKeysyms._Tab, "Tab",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
-    ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = s.thrust_angle +. (two_pi /. 64.)})
-    ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", fun s -> {s with thrust_angle = s.thrust_angle -. (two_pi /. 64.)})
+    ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = wrap_angle (s.thrust_angle +. (two_pi /. 64.))})
+    ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", fun s -> {s with thrust_angle = wrap_angle (s.thrust_angle -. (two_pi /. 64.))})
     ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
     ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
