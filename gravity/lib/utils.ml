@@ -26,7 +26,7 @@ let rec unzip3 = function
 
 let split_at n =
   let rec aux k acc = function
-    | x::xs when k > 1 -> aux (k-1) (x::acc) xs
+    | x::xs when k > 0 -> aux (k-1) (x::acc) xs
     | l -> List.rev acc, l
   in aux n []
 
