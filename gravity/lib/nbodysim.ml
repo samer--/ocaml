@@ -56,6 +56,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; focus: int option
                 ; show_help: bool
                 ; selected: int
+                ; reference: int
                 ; thrust_angle: float (* radians *)
                 ; thrust_mode: thrust_mode
                 ; thrust_steps: int (* logarithmic impulse size *)
@@ -126,6 +127,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
     ; (GdkKeysyms._Tab, "Tab",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
+    ; (GdkKeysyms._ISO_Left_Tab, "Shift+Tab",  "select the next reference body", fun s -> {s with reference = next_body (List.length colours) s.reference})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
     ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
@@ -195,6 +197,17 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         circle cr (List.nth colours state.selected) ((sx, sy), 2.0 *. pixel);
         Cairo.set_line_width cr (0.75 *. pixel);
         Cairo.stroke cr;
+        (* cross marker at the reference body *)
+        let rx, ry = position_of_nth s0 state.reference in
+        let (rc, gc, bc) = List.nth colours state.reference in
+        Cairo.set_source_rgb cr rc gc bc;
+        Cairo.set_line_width cr (0.75 *. pixel);
+        let r = 2.0 *. pixel in
+        Cairo.move_to cr (rx -. r) ry;
+        Cairo.line_to cr (rx +. r) ry;
+        Cairo.move_to cr rx (ry -. r);
+        Cairo.line_to cr rx (ry +. r);
+        Cairo.stroke cr;
         (* thrust direction line from the selected body *)
         let (dx, dy) =
           thrust_vec state.thrust_mode state.thrust_angle
@@ -239,7 +252,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0},
+    ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
