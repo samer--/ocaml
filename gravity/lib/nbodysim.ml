@@ -202,9 +202,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let t_now = get_time () in
     let spf_actual = 0.98 *. state.spf_actual +. 0.02 *. (t_now -. state.t_last) in
     let fps = 1. /. spf_actual in
-    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f"
+    let thrust_deg = int_of_float (Float.round (state.thrust_angle *. (180.0 /. Float.pi))) in
+    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d deg"
                   t0 energy fps (1.0 /. state.spf_target) state.n_steps
-                  (float_of_int state.n_steps *. state.dt) in
+                  (float_of_int state.n_steps *. state.dt) thrust_deg in
 
     Cairo.set_source_rgb cr 0.9 0.5 0.05;
     Cairo.move_to cr 8. (height -. 8.);
