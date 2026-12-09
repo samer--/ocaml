@@ -45,4 +45,4 @@ let () =
   assert (close (wrap (1.5 *. Float.pi)) (-0.5 *. Float.pi));
   assert (close (wrap (-1.5 *. Float.pi)) (0.5 *. Float.pi));
   assert (close (wrap (two_pi +. 0.25)) 0.25);
-  assert (close (wrap (-.two_pi -. 0.25)) (-0.25))
+  assert (close (wrap (-.two_pi -. 0.25)) (-0.25));

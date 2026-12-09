@@ -32,6 +32,7 @@ let split_at n =
 
 type ('a, 'b) either = Left of 'a | Right of 'b
 
+let clamp l u x = max l (min u x)
 let divby y x = x /. y
 let setup_call_cleanup setup cleanup f =
   let x = setup () in
