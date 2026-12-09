@@ -20,6 +20,11 @@ let typical_speed masses momenta =
 
 type thrust_mode = Absolute | Tangential | Radial
 
+let mode_string = function
+  | Absolute -> "abs"
+  | Tangential -> "tan"
+  | Radial -> "rad"
+
 let rotate angle (vx, vy) =
   let c = cos angle and s = sin angle in
   (vx *. c -. vy *. s, vx *. s +. vy *. c)
@@ -33,16 +38,6 @@ let rel_velocity masses ps sel ref =
   velocity (List.nth masses sel) (List.nth ps sel)
   <-> velocity (List.nth masses ref) (List.nth ps ref)
 
-let thrust_vec mode angle masses qs ps sel ref =
-  let vdir = match mode with
-    | Absolute -> (0.0, 0.0)
-    | Tangential -> rel_velocity masses ps sel ref
-    | Radial -> (List.nth qs sel) <-> (List.nth qs ref)
-  in
-  let (x, y) = normalize vdir in
-  if x = 0.0 && y = 0.0 then rotate angle (1.0, 0.0)
-  else rotate angle (x, y)
-
 let wrap_angle a =
   let y = Float.rem a two_pi in
   if y > Float.pi then y -. two_pi
@@ -54,8 +49,8 @@ let impulse_factor = 2.0
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
-                ; spf_target: float
-                ; spf_actual: float
+                ; spf_target: float (* target seconds per frame *)
+                ; spf_actual: float (* actual seconds per frame *)
                 ; ds: float * 's (* simulated time and coordinates *)
                 ; t_last: float (* physical time of last frame *)
                 ; stop: bool
@@ -70,6 +65,16 @@ type 's state = { kx: float (* spatial zoom factor *)
 
 type shape = Point of (float * float)
            | Disc of int * (float * float)
+
+let thrust_vec s masses qs ps =
+  let vdir = match s.thrust_mode with
+    | Absolute -> (0.0, 0.0)
+    | Tangential -> rel_velocity masses ps s.selected s.reference
+    | Radial -> (List.nth qs s.selected) <-> (List.nth qs s.reference)
+  in
+  let (x, y) = normalize vdir in
+  let base = if x = 0.0 && y = 0.0 then (1.0, 0.0) else (x, y) in
+  rotate s.thrust_angle base
 
 let set_colour cr (r,g,b) = Cairo.set_source_rgb cr r g b
 
@@ -98,7 +103,7 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
-  let delta_v = typical_speed masses (snd s0) /. 32.0 in
+  let v_ref = typical_speed masses (snd s0) /. 32.0 in
 
   let adjust factor a n =
     (* multiply n by approx factor, keeping n an integer and a/n constant *)
@@ -112,10 +117,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   in
   let apply_kick sign s =
     let t, (qs, ps) = s.ds in
-    let u = thrust_vec s.thrust_mode s.thrust_angle masses qs ps s.selected s.reference in
-    let dp =
-      impulse_factor ** (float_of_int s.thrust_steps)
-      *. sign *. delta_v *. List.nth masses s.selected *> u in
+    let i = impulse_factor ** (float_of_int s.thrust_steps) *. sign *. v_ref in
+    let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
     let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
     in {s with ds = (t, (qs, ps'))}
   in
@@ -222,7 +225,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         circle cr (q_sel, 2.0 *. pixel);
         Cairo.stroke cr;
         (* thrust direction line from the selected body *)
-        let uvec = thrust_vec st.thrust_mode st.thrust_angle masses qs ps st.selected st.reference
+        let uvec = thrust_vec st masses qs ps
         and len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
         segment cr q_sel ((pixel *. len) *> uvec);
         Cairo.stroke cr);
@@ -232,9 +235,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
-    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d deg, k:%d"
-                  t0 energy fps (1.0 /. st.spf_target) st.n_steps
-                  (float_of_int st.n_steps *. st.dt) thrust_deg st.thrust_steps in
+    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d° %s mag %d"
+                  t0 energy fps (1.0 /. st.spf_target) st.n_steps (float_of_int st.n_steps *. st.dt)
+                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps in
 
     Cairo.set_source_rgb cr 0.9 0.5 0.05;
     Cairo.move_to cr 8. (height -. 8.);
