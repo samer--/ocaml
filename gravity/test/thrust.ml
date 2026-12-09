@@ -46,15 +46,3 @@ let () =
   assert (close (wrap (-1.5 *. Float.pi)) (0.5 *. Float.pi));
   assert (close (wrap (two_pi +. 0.25)) 0.25);
   assert (close (wrap (-.two_pi -. 0.25)) (-0.25));
-  (* impulse_multiplier: factor raised to the integer step count *)
-  let im = Gravlib.Nbodysim.impulse_multiplier in
-  assert (close (im 1.25 0) 1.0);
-  assert (close (im 1.25 1) 1.25);
-  assert (close (im 1.25 2) 1.5625);
-  assert (close (im 1.25 (-1)) 0.8);
-  (* impulse_len: linear in steps with a floor *)
-  let il = Gravlib.Nbodysim.impulse_len in
-  assert (close (il 5.0 0) 5.0);
-  assert (close (il 5.0 1) 10.0);
-  assert (close (il 5.0 (-2)) 1.25);
-  assert (close (il 5.0 (-3)) 1.25)

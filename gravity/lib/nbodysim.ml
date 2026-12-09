@@ -43,11 +43,7 @@ let wrap_angle a =
   else if y < -.Float.pi then y +. two_pi
   else y
 
-let impulse_factor = 1.25
-
-let impulse_multiplier factor n = factor ** float_of_int n
-
-let impulse_len base n = base *. max 0.25 (1.0 +. float_of_int n)
+let impulse_factor = 2.0
 
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
@@ -85,7 +81,7 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let position_of_nth (pos,_) i = List.nth pos i in
-  let delta_v = 0.05 *. typical_speed masses (snd s0) in
+  let delta_v = typical_speed masses (snd s0) /. 32.0 in
 
   let adjust factor a n =
     (* multiply n by approx factor, keeping n an integer and a/n constant *)
@@ -101,10 +97,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let t, (qs, ps) = s.ds in
     let u = thrust_vec s.thrust_mode s.thrust_angle (List.nth ps s.selected) in
     let dp =
-      impulse_multiplier impulse_factor s.thrust_steps
+      impulse_factor ** (float_of_int s.thrust_steps)
       *. sign *. delta_v *. List.nth masses s.selected *> u in
     let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
     in {s with ds = (t, (qs, ps'))}
+  in
+  let adjust_thrust delta s =
+    {s with thrust_steps = Utils.clamp (-6) 6 (delta + s.thrust_steps)}
   in
   let rotate_thrust k s =
     {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 32.0)}
@@ -133,8 +132,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
     ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
-    ; (Char.code 'a', "a",  "increase the impulse size", fun s -> {s with thrust_steps = min 8 (s.thrust_steps + 1)})
-    ; (Char.code 'z', "z",  "decrease the impulse size", fun s -> {s with thrust_steps = max (-8) (s.thrust_steps - 1)})
+    ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
+    ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
     ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
        fun s -> {s with thrust_mode = match s.thrust_mode with
@@ -200,7 +199,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         let (dx, dy) =
           thrust_vec state.thrust_mode state.thrust_angle
             (List.nth (snd s0) state.selected)
-        and len = impulse_len (5.0 *. pixel) state.thrust_steps in
+        and len = pixel *. (5.0 +. 0.5 *. float_of_int state.thrust_steps) in
         Cairo.move_to cr sx sy;
         Cairo.line_to cr (sx +. len *. dx) (sy +. len *. dy);
         Cairo.stroke cr);
