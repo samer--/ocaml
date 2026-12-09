@@ -18,7 +18,7 @@ let typical_speed masses momenta =
   if n = 0 then 0.0
   else List.fold_left (+.) 0.0 speeds /. float_of_int n
 
-type thrust_mode = Absolute | Tangential
+type thrust_mode = Absolute | Tangential | Radial
 
 let rotate angle (vx, vy) =
   let c = cos angle and s = sin angle in
@@ -33,10 +33,11 @@ let rel_velocity masses ps sel ref =
   velocity (List.nth masses sel) (List.nth ps sel)
   <-> velocity (List.nth masses ref) (List.nth ps ref)
 
-let thrust_vec mode angle masses ps sel ref =
+let thrust_vec mode angle masses qs ps sel ref =
   let vdir = match mode with
     | Absolute -> (0.0, 0.0)
     | Tangential -> rel_velocity masses ps sel ref
+    | Radial -> (List.nth qs sel) <-> (List.nth qs ref)
   in
   let (x, y) = normalize vdir in
   if x = 0.0 && y = 0.0 then rotate angle (1.0, 0.0)
@@ -111,7 +112,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   in
   let apply_kick sign s =
     let t, (qs, ps) = s.ds in
-    let u = thrust_vec s.thrust_mode s.thrust_angle masses ps s.selected s.reference in
+    let u = thrust_vec s.thrust_mode s.thrust_angle masses qs ps s.selected s.reference in
     let dp =
       impulse_factor ** (float_of_int s.thrust_steps)
       *. sign *. delta_v *. List.nth masses s.selected *> u in
@@ -156,7 +157,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
        fun s -> {s with thrust_mode = match s.thrust_mode with
          | Absolute -> Tangential
-         | Tangential -> Absolute})
+         | Tangential -> Radial
+         | Radial -> Absolute})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'q', "q",  "quit", fun s -> {s with stop=true})
     ]
@@ -220,7 +222,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         circle cr (q_sel, 2.0 *. pixel);
         Cairo.stroke cr;
         (* thrust direction line from the selected body *)
-        let uvec = thrust_vec st.thrust_mode st.thrust_angle masses ps st.selected st.reference
+        let uvec = thrust_vec st.thrust_mode st.thrust_angle masses qs ps st.selected st.reference
         and len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
         segment cr q_sel ((pixel *. len) *> uvec);
         Cairo.stroke cr);

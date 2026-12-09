@@ -29,17 +29,25 @@ let () =
   assert (close x (-2.0) && close y 0.0);
   (* thrust_vec: absolute ignores the frame, uses only the angle *)
   let td = Gravlib.Nbodysim.thrust_vec in
-  let x, y = td Gravlib.Nbodysim.Absolute 0.0 [1.0; 1.0] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
+  let x, y = td Gravlib.Nbodysim.Absolute 0.0 [1.0; 1.0] [(1.0, 1.0); (2.0, 2.0)] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
   assert (close x 1.0 && close y 0.0);
-  let x, y = td Gravlib.Nbodysim.Absolute (Float.pi /. 2.0) [1.0; 1.0] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
+  let x, y = td Gravlib.Nbodysim.Absolute (Float.pi /. 2.0) [1.0; 1.0] [(1.0, 1.0); (2.0, 2.0)] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
   assert (close x 0.0 && close y 1.0);
   (* tangential: follows the reference-relative velocity *)
-  let x, y = td Gravlib.Nbodysim.Tangential 0.0 [1.0; 1.0] [(2.0, 0.0); (0.0, 0.0)] 0 1 in
+  let x, y = td Gravlib.Nbodysim.Tangential 0.0 [1.0; 1.0] [(0.0, 0.0); (0.0, 0.0)] [(2.0, 0.0); (0.0, 0.0)] 0 1 in
   assert (close x 1.0 && close y 0.0);
-  let x, y = td Gravlib.Nbodysim.Tangential (Float.pi /. 2.0) [1.0; 1.0] [(2.0, 0.0); (0.0, 0.0)] 0 1 in
+  let x, y = td Gravlib.Nbodysim.Tangential (Float.pi /. 2.0) [1.0; 1.0] [(0.0, 0.0); (0.0, 0.0)] [(2.0, 0.0); (0.0, 0.0)] 0 1 in
   assert (close x 0.0 && close y 1.0);
   (* tangential with zero relative velocity falls back to absolute *)
-  let x, y = td Gravlib.Nbodysim.Tangential 0.0 [1.0; 1.0] [(1.0, 0.0); (1.0, 0.0)] 0 1 in
+  let x, y = td Gravlib.Nbodysim.Tangential 0.0 [1.0; 1.0] [(0.0, 0.0); (0.0, 0.0)] [(1.0, 0.0); (1.0, 0.0)] 0 1 in
+  assert (close x 1.0 && close y 0.0);
+  (* radial: angle zero points from the reference body to the selected *)
+  let x, y = td Gravlib.Nbodysim.Radial 0.0 [1.0; 1.0] [(3.0, 4.0); (0.0, 0.0)] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
+  assert (close x 0.6 && close y 0.8);
+  let x, y = td Gravlib.Nbodysim.Radial (Float.pi /. 2.0) [1.0; 1.0] [(0.0, 2.0); (0.0, 0.0)] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
+  assert (close x (-1.0) && close y 0.0);
+  (* radial with selected at the reference falls back to absolute *)
+  let x, y = td Gravlib.Nbodysim.Radial 0.0 [1.0; 1.0] [(1.0, 1.0); (1.0, 1.0)] [(0.0, 0.0); (0.0, 0.0)] 0 1 in
   assert (close x 1.0 && close y 0.0);
   (* wrap_angle: keeps the angle in the canonical -pi to +pi range *)
   let wrap = Gravlib.Nbodysim.wrap_angle in
