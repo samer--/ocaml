@@ -43,6 +43,12 @@ let wrap_angle a =
   else if y < -.Float.pi then y +. two_pi
   else y
 
+let impulse_factor = 1.25
+
+let impulse_multiplier factor n = factor ** float_of_int n
+
+let impulse_len base n = base *. max 0.25 (1.0 +. float_of_int n)
+
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
@@ -56,6 +62,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; selected: int
                 ; thrust_angle: float (* radians *)
                 ; thrust_mode: thrust_mode
+                ; thrust_steps: int (* logarithmic impulse size *)
                 }
 
 type shape = Point of (float * float)
@@ -93,7 +100,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let apply_kick sign s =
     let t, (qs, ps) = s.ds in
     let u = thrust_vec s.thrust_mode s.thrust_angle (List.nth ps s.selected) in
-    let dp = sign *. delta_v *. List.nth masses s.selected *> u in
+    let dp =
+      impulse_multiplier impulse_factor s.thrust_steps
+      *. sign *. delta_v *. List.nth masses s.selected *> u in
     let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
     in {s with ds = (t, (qs, ps'))}
   in
@@ -124,7 +133,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
     ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
-    ; (Char.code ' ', "Space",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
+    ; (Char.code 'a', "a",  "increase the impulse size", fun s -> {s with thrust_steps = min 8 (s.thrust_steps + 1)})
+    ; (Char.code 'z', "z",  "decrease the impulse size", fun s -> {s with thrust_steps = max (-8) (s.thrust_steps - 1)})
+    ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
        fun s -> {s with thrust_mode = match s.thrust_mode with
          | Absolute -> Tangential
@@ -189,7 +200,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         let (dx, dy) =
           thrust_vec state.thrust_mode state.thrust_angle
             (List.nth (snd s0) state.selected)
-        and len = 5.0 *. pixel in
+        and len = impulse_len (5.0 *. pixel) state.thrust_steps in
         Cairo.move_to cr sx sy;
         Cairo.line_to cr (sx +. len *. dx) (sy +. len *. dy);
         Cairo.stroke cr);
@@ -199,9 +210,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let spf_actual = 0.98 *. state.spf_actual +. 0.02 *. (t_now -. state.t_last) in
     let fps = 1. /. spf_actual in
     let thrust_deg = int_of_float (Float.round (state.thrust_angle *. (180.0 /. Float.pi))) in
-    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d deg"
+    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d deg, k:%d"
                   t0 energy fps (1.0 /. state.spf_target) state.n_steps
-                  (float_of_int state.n_steps *. state.dt) thrust_deg in
+                  (float_of_int state.n_steps *. state.dt) thrust_deg state.thrust_steps in
 
     Cairo.set_source_rgb cr 0.9 0.5 0.05;
     Cairo.move_to cr 8. (height -. 8.);
@@ -229,7 +240,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Tangential},
+    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
