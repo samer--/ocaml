@@ -134,6 +134,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
     ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
+    ; (Char.code 'C', "C",  "centre view on reference body", fun s -> {s with focus = Some s.reference})
     ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
     ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
     ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
