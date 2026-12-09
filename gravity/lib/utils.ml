@@ -24,6 +24,12 @@ let rec unzip3 = function
   | [] -> [], [], []
   | (x,y,z)::xyzs -> let xs, ys, zs = unzip3 xyzs in x::xs, y::ys, z::zs
 
+let split_at n =
+  let rec aux k acc = function
+    | x::xs when k > 1 -> aux (k-1) (x::acc) xs
+    | l -> List.rev acc, l
+  in aux n []
+
 type ('a, 'b) either = Left of 'a | Right of 'b
 
 let divby y x = x /. y

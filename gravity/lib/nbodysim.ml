@@ -1,4 +1,5 @@
 open Utils
+open Algebra.VectorOps (Algebra.Float2D)
 
 let two_pi = 8. *. atan 1.0
 let report name x = Printf.printf "\n%s = %f\n%!" name x; x
@@ -9,35 +10,32 @@ let next_body n i = (i + 1) mod n
 
 let typical_speed masses momenta =
   let speeds =
-    List.filter_map (fun (m, (x,y)) ->
-      if m > 0.0 then Some (sqrt (x*.x +. y*.y) /. m) else None)
+    List.filter_map (fun (m, q) ->
+      if m > 0.0 then Some (sqrt (q <*> q) /. m) else None)
       (List.combine masses momenta)
   in
   let n = List.length speeds in
   if n = 0 then 0.0
   else List.fold_left (+.) 0.0 speeds /. float_of_int n
 
-let kick_momentum mass delta_v angle (x, y) =
-  (x +. mass *. delta_v *. cos angle, y +. mass *. delta_v *. sin angle)
-
 type thrust_mode = Absolute | Tangential
 
-let rotate (vx, vy) angle =
+let rotate angle (vx, vy) =
   let c = cos angle and s = sin angle in
   (vx *. c -. vy *. s, vx *. s +. vy *. c)
 
-let normalize (x, y) =
-  let n = sqrt (x *. x +. y *. y) in
-  if n > 0.0 then (x /. n, y /. n) else (0.0, 0.0)
+let normalize v =
+  let n = sqrt (v <*> v) in
+  if n > 0.0 then (v </ n) else (0.0, 0.0)
 
-let thrust_direction mode angle vdir =
+let thrust_vec mode angle vdir =
   let base = match mode with
     | Absolute -> (1.0, 0.0)
     | Tangential ->
       let (x, y) = normalize vdir in
       if x = 0.0 && y = 0.0 then (1.0, 0.0) else (x, y)
   in
-  rotate base angle
+  rotate angle base
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
@@ -80,7 +78,7 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let position_of_nth (pos,_) i = List.nth pos i in
-  let delta_v = 0.1 *. typical_speed masses (snd s0) in
+  let delta_v = 0.05 *. typical_speed masses (snd s0) in
 
   let adjust factor a n =
     (* multiply n by approx factor, keeping n an integer and a/n constant *)
@@ -92,16 +90,15 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
     a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
   in
-
   let apply_kick sign s =
-    let t, (pos, mom) = s.ds in
-    let mass = List.nth masses s.selected in
-    let (dx, dy) = thrust_direction s.thrust_mode s.thrust_angle (List.nth mom s.selected) in
-    let mom' = List.mapi (fun i (x,y) ->
-      if i = s.selected
-      then (x +. sign *. mass *. delta_v *. dx, y +. sign *. mass *. delta_v *. dy)
-      else (x,y)) mom
-    in {s with ds = (t, (pos, mom'))}
+    let t, (qs, ps) = s.ds in
+    let u = thrust_vec s.thrust_mode s.thrust_angle (List.nth ps s.selected) in
+    let dp = sign *. delta_v *. List.nth masses s.selected *> u in
+    let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
+    in {s with ds = (t, (qs, ps'))}
+  in
+  let rotate_thrust k s =
+    {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 32.0)}
   in
   let bindings =
     [ (Char.code '<', "<",  "slower frame rate (more steps per frame)",
@@ -112,9 +109,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
        fun s -> let dt, n_steps = adjust' 0.5 s.dt s.n_steps in {s with dt; n_steps})
     ; (Char.code ']', "]",  "finer integration (smaller time step)",
        fun s -> let dt, n_steps = adjust' 2.0 s.dt s.n_steps in {s with dt; n_steps})
-    ; (Char.code '_', "_",  "speed up simulated time",
+    ; (Char.code '+', "+",  "speed up simulated time",
        fun s -> let q, n_steps = adjust' 1.25 1.25 s.n_steps in {s with dt = q *. s.dt; n_steps})
-    ; (Char.code '+', "+",  "slow down simulated time",
+    ; (Char.code '_', "_",  "slow down simulated time",
        fun s -> let q, n_steps = adjust' 0.8 0.8 s.n_steps in {s with dt = q *. s.dt; n_steps})
     ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(report "dt" (~-.(s.dt)))})
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
@@ -123,10 +120,11 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (GdkKeysyms._Tab, "Tab",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
-    ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", fun s -> {s with thrust_angle = wrap_angle (s.thrust_angle +. (two_pi /. 64.))})
-    ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", fun s -> {s with thrust_angle = wrap_angle (s.thrust_angle -. (two_pi /. 64.))})
+    ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
+    ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
     ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
+    ; (Char.code ' ', "Space",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
        fun s -> {s with thrust_mode = match s.thrust_mode with
          | Absolute -> Tangential
@@ -134,14 +132,6 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'q', "q",  "quit", fun s -> {s with stop=true})
     ]
-  in
-
-  let split n l =
-    let rec take k acc = function
-      | l when k = 0 -> List.rev acc, l
-      | x::xs -> take (k-1) (x::acc) xs
-      | [] -> List.rev acc, []
-    in take n [] l
   in
 
   let draw_help (width,height) cr =
@@ -159,7 +149,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
     (* two columns of (key, description) lines *)
     let n_left = (List.length bindings + 1) / 2 in
-    let left, right = split n_left bindings in
+    let left, right = Utils.split_at n_left bindings in
     let line_h = 26. and x0 = 60. and y0 = 110. in
     let col_width = (width -. x0 *. 2.) /. 2. in
     let draw_col entries x =
@@ -197,7 +187,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         Cairo.stroke cr;
         (* thrust direction line from the selected body *)
         let (dx, dy) =
-          thrust_direction state.thrust_mode state.thrust_angle
+          thrust_vec state.thrust_mode state.thrust_angle
             (List.nth (snd s0) state.selected)
         and len = 5.0 *. pixel in
         Cairo.move_to cr sx sy;
@@ -215,7 +205,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
     Cairo.set_source_rgb cr 0.9 0.5 0.05;
     Cairo.move_to cr 8. (height -. 8.);
-    Cairo.set_font_size cr 18.;
+    Cairo.set_font_size cr 16.;
     Cairo.show_text cr text;
     if state.show_help then begin
       draw_help (width,height) cr;
@@ -239,7 +229,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Absolute},
+    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Tangential},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)

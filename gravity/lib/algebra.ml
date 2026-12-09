@@ -92,10 +92,10 @@ module Float2D   = Vec2D (Float)
 
 module VectorOps (V:VECTOR) = struct
   include V
-  open ScalarOps (Scalar)
+  module S = ScalarOps (Scalar)
   type v = V.t
   type s = Scalar.t
 
-  let ( </ ) x y = recip y *> x
+  let ( </ ) x y = S.recip y *> x
   let ( <-> ) x y = x <+> negV y
 end

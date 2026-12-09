@@ -43,37 +43,20 @@ which removes the singularity at the bottom of the gravitational potential well 
 instead of diverging towards minus infinity as the distance goes to zero, the potential
 transitions to a quadratic energy well. For example
 ```
-./gravity 0 0.002 0.0001
+./gravity --system sun-planet-moons --softness=0.02
 ```
-will run a system with one sun and two planets. I get some hundreds of frames per second
-on a 2012 MacBook Pro running under XQuartz. You can press 'q' to exit. There are other
-keyboard commands.
+will run a system with one sun, one planet, and two satellites of the planet.
+You can press 'q' to exit. There are many other keyboard commands, which you 
+can see by pressing 'h'. You can use 'Tab' to select different bodies, and the
+arrow keys to control and apply thrust to the selected body.
 
 The available systems are:
 
-    0: 1 star, 2 planets
-    1: 1 star, 3 planets, one of which orbits in the other direction
-    2: 1 star, 1 planet, 1 moon orbiting, and 1 spacecraft initially orbiting the moon
-    3: Binary star system with 2 stars in a tight orbit, with 2 planets
-
-The keyboard commands are
-
-    'q' -> quit
-    '<' -> half integration time step
-    '>' -> double integration time step
-    '[' -> slow down simulation
-    ']' -> speed up simulation
-    'r' -> reverse time
-    '-' -> zoom out
-    '=' -> zoom in
-    'i' -> return to initial positions and velocities
-    '0' -> centre view on origin (initial view)
-    Tab -> select the next body
-    'c' -> centre view on the selected body
-    Left / Right arrow -> rotate the thrust direction
-    Up arrow -> apply a forward thrust kick
-    Down arrow -> apply a reverse thrust kick
-    'x' -> cycle the thrust direction mode (absolute or tangential)
+    sun-two-planets — 1 star, 2 planets
+    sun-contra-planets — 1 star, 3 planets (one retrograde)
+    sun-planet-moons — 1 star, 1 planet, 1 moon, 1 spacecraft
+    binary-suns — 2 stars in tight orbit, 2 planets
+    three-body — Stable figure-8 three-body orbit
 
 ## Running from OCaml command line
 

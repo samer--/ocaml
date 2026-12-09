@@ -1,8 +1,6 @@
 (* Unit tests for the kick thrust helpers in Nbodysim. *)
 
 let ts = Gravlib.Nbodysim.typical_speed
-let km = Gravlib.Nbodysim.kick_momentum
-
 let close a b = abs_float (a -. b) < 1e-9
 
 let () =
@@ -13,16 +11,10 @@ let () =
   (* bodies with non-positive mass are ignored *)
   assert (close (ts [0.0; 2.0] [(100.0, 0.0); (2.0, 0.0)]) 1.0);
   (* kick_momentum: adds mass * delta_v along the direction of angle *)
-  let x, y = km 2.0 0.5 0.0 (1.0, 1.0) in
-  assert (close x 2.0 && close y 1.0);
-  let x, y = km 2.0 0.5 (Float.pi /. 2.0) (0.0, 0.0) in
-  assert (close x 0.0 && close y 1.0);
-  let x, y = km 1.0 2.0 Float.pi (0.0, 0.0) in
-  assert (close x (-2.0) && close y 0.0);
   (* rotate: a quarter turn maps +x to +y and +y to -x *)
-  let x, y = Gravlib.Nbodysim.rotate (1.0, 0.0) (Float.pi /. 2.0) in
+  let x, y = Gravlib.Nbodysim.rotate (Float.pi /. 2.0) (1.0, 0.0) in
   assert (close x 0.0 && close y 1.0);
-  let x, y = Gravlib.Nbodysim.rotate (0.0, 1.0) (Float.pi /. 2.0) in
+  let x, y = Gravlib.Nbodysim.rotate (Float.pi /. 2.0) (0.0, 1.0) in
   assert (close x (-1.0) && close y 0.0);
   (* normalize: unit vector, null vector stays null *)
   let x, y = Gravlib.Nbodysim.normalize (3.0, 4.0) in
@@ -30,7 +22,7 @@ let () =
   let x, y = Gravlib.Nbodysim.normalize (0.0, 0.0) in
   assert (x = 0.0 && y = 0.0);
   (* thrust_direction *)
-  let td = Gravlib.Nbodysim.thrust_direction in
+  let td = Gravlib.Nbodysim.thrust_vec in
   (* absolute: ignores the velocity, uses only the angle *)
   let x, y = td Gravlib.Nbodysim.Absolute 0.0 (0.0, 1.0) in
   assert (close x 1.0 && close y 0.0);
