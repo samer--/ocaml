@@ -194,22 +194,22 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
             | Point pt    -> (pt, pixel)
             | Disc (r,pt) -> (pt, float r));
           Cairo.fill cr);
-        (* ring highlight around the selected body *)
-        let sx, sy = position_of_nth s0 state.selected in
-        circle cr (List.nth colours state.selected) ((sx, sy), 2.0 *. pixel);
-        Cairo.set_line_width cr (0.75 *. pixel);
-        Cairo.stroke cr;
         (* cross marker at the reference body *)
         let rx, ry = position_of_nth s0 state.reference in
         let (rc, gc, bc) = List.nth colours state.reference in
         Cairo.set_source_rgb cr rc gc bc;
         Cairo.set_line_width cr (0.75 *. pixel);
-        let r = 2.0 *. pixel in
+        let r = 3.0 *. pixel in
         Cairo.move_to cr (rx -. r) ry;
         Cairo.line_to cr (rx +. r) ry;
         Cairo.move_to cr rx (ry -. r);
         Cairo.line_to cr rx (ry +. r);
         Cairo.stroke cr;
+        (* ring highlight around the selected body *)
+        let sx, sy = position_of_nth s0 state.selected in
+        circle cr (List.nth colours state.selected) ((sx, sy), 2.0 *. pixel);
+        Cairo.set_line_width cr (0.75 *. pixel);
+        Cairo.stroke cr; (* NB. picks up colour from `circle` call *)
         (* thrust direction line from the selected body *)
         let (dx, dy) =
           thrust_vec state.thrust_mode state.thrust_angle
