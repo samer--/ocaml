@@ -56,6 +56,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; focus: int option
                 ; show_help: bool
                 ; selected: int
+                ; reference: int
                 ; thrust_angle: float (* radians *)
                 ; thrust_mode: thrust_mode
                 ; thrust_steps: int (* logarithmic impulse size *)
@@ -125,13 +126,15 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
-    ; (GdkKeysyms._Tab, "Tab",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
+    ; (Char.code 's', "s",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
+    ; (Char.code 'S', "S",  "select the next reference body", fun s -> {s with reference = next_body (List.length colours) s.reference})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
-    ; (GdkKeysyms._Left, "Left",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
-    ; (GdkKeysyms._Right, "Right", "rotate thrust direction clockwise", rotate_thrust (-1.0))
-    ; (GdkKeysyms._Up, "Up", "apply a forward thrust kick", apply_kick 1.0)
-    ; (GdkKeysyms._Down, "Down", "apply a reverse thrust kick", apply_kick (-1.0))
+    ; (Char.code 'C', "C",  "centre view on reference body", fun s -> {s with focus = Some s.reference})
+    ; (GdkKeysyms._Left, "←",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
+    ; (GdkKeysyms._Right, "→", "rotate thrust direction clockwise", rotate_thrust (-1.0))
+    ; (GdkKeysyms._Up, "↑", "apply a forward thrust kick", apply_kick 1.0)
+    ; (GdkKeysyms._Down, "↓", "apply a reverse thrust kick", apply_kick (-1.0))
     ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
     ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
     ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
@@ -152,6 +155,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
     let title = "Key bindings" in
     Cairo.set_source_rgb cr 1.0 1.0 1.0;
+    Cairo.select_font_face cr "Menlo";
     Cairo.set_font_size cr 26.;
     let te = Cairo.text_extents cr title in
     Cairo.move_to cr ((width -. te.width) /. 2.) 50.;
@@ -160,15 +164,15 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     (* two columns of (key, description) lines *)
     let n_left = (List.length bindings + 1) / 2 in
     let left, right = Utils.split_at n_left bindings in
-    let line_h = 26. and x0 = 60. and y0 = 110. in
+    let line_h = 22. and x0 = 30. and y0 = 110. in
     let col_width = (width -. x0 *. 2.) /. 2. in
     let draw_col entries x =
       List.iteri (fun i (_, label, desc, _) ->
         let y = y0 +. float_of_int i *. line_h in
         Cairo.set_source_rgb cr 1.0 1.0 1.0;
-        Cairo.set_font_size cr 16.;
+        Cairo.set_font_size cr 13.;
         Cairo.move_to cr x y;
-        Cairo.show_text cr (label ^ "   " ^ desc)) entries
+        Cairo.show_text cr (label ^ "  " ^ desc)) entries
     in
     draw_col left x0;
     draw_col right (x0 +. col_width)
@@ -190,11 +194,22 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
             | Point pt    -> (pt, pixel)
             | Disc (r,pt) -> (pt, float r));
           Cairo.fill cr);
+        (* cross marker at the reference body *)
+        let rx, ry = position_of_nth s0 state.reference in
+        let (rc, gc, bc) = List.nth colours state.reference in
+        Cairo.set_source_rgb cr rc gc bc;
+        Cairo.set_line_width cr (0.75 *. pixel);
+        let r = 3.0 *. pixel in
+        Cairo.move_to cr (rx -. r) ry;
+        Cairo.line_to cr (rx +. r) ry;
+        Cairo.move_to cr rx (ry -. r);
+        Cairo.line_to cr rx (ry +. r);
+        Cairo.stroke cr;
         (* ring highlight around the selected body *)
         let sx, sy = position_of_nth s0 state.selected in
         circle cr (List.nth colours state.selected) ((sx, sy), 2.0 *. pixel);
         Cairo.set_line_width cr (0.75 *. pixel);
-        Cairo.stroke cr;
+        Cairo.stroke cr; (* NB. picks up colour from `circle` call *)
         (* thrust direction line from the selected body *)
         let (dx, dy) =
           thrust_vec state.thrust_mode state.thrust_angle
@@ -239,7 +254,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0; thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0},
+    ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
