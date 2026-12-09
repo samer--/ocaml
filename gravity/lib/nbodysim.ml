@@ -65,10 +65,21 @@ type 's state = { kx: float (* spatial zoom factor *)
 type shape = Point of (float * float)
            | Disc of int * (float * float)
 
-let circle cr (red,green,blue) ((x,y), r) =
-  Cairo.set_source_rgb cr red green blue;
+let set_colour cr (r,g,b) = Cairo.set_source_rgb cr r g b
+
+let circle cr ((x,y), r) =
   Cairo.arc cr x y ~r ~a1:0. ~a2:two_pi;
   Cairo.Path.close cr
+
+let cross cr (x, y) r =
+  Cairo.move_to cr (x -. r) y;
+  Cairo.line_to cr (x +. r) y;
+  Cairo.move_to cr x (y -. r);
+  Cairo.line_to cr x (y +. r)
+
+let segment cr (sx, sy) (dx, dy) =
+  Cairo.move_to cr sx sy;
+  Cairo.line_to cr (sx +. dx) (sy +. dy)
 
 let in_world_coordinates cx cy kx (ox,oy) cr f =
   Cairo.save cr;
@@ -81,7 +92,6 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
-  let position_of_nth (pos,_) i = List.nth pos i in
   let delta_v = typical_speed masses (snd s0) /. 32.0 in
 
   let adjust factor a n =
@@ -178,66 +188,56 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
-  let draw (width,height) cr state =
-    let t0,s0 = state.ds in
-    let origin = match state.focus with
+  let draw (width,height) cr st =
+    let t0, ((qs, ps) as s0) = st.ds in
+    let origin = match st.focus with
       | None -> (0.0,0.0)
-      | Some i -> position_of_nth s0 i
+      | Some i -> List.nth qs i
     in
-    in_world_coordinates (width/.2.) (height/.2.) state.kx origin cr
+    in_world_coordinates (width/.2.) (height/.2.) st.kx origin cr
       (fun cr pixel ->
-        let (_, (pos, _)) = state.ds in
-        pos |> List.map (fun (x,y) -> Point (x,y))
+        qs |> List.map (fun (x,y) -> Point (x,y))
         |> List.combine colours
         |> List.iter (fun (colour, shape) ->
-          circle cr colour (match shape with
+          set_colour cr colour;
+          circle cr (match shape with
             | Point pt    -> (pt, pixel)
             | Disc (r,pt) -> (pt, float r));
           Cairo.fill cr);
-        (* cross marker at the reference body *)
-        let rx, ry = position_of_nth s0 state.reference in
-        let (rc, gc, bc) = List.nth colours state.reference in
-        Cairo.set_source_rgb cr rc gc bc;
         Cairo.set_line_width cr (0.75 *. pixel);
-        let r = 3.0 *. pixel in
-        Cairo.move_to cr (rx -. r) ry;
-        Cairo.line_to cr (rx +. r) ry;
-        Cairo.move_to cr rx (ry -. r);
-        Cairo.line_to cr rx (ry +. r);
+        (* cross marker at the reference body *)
+        set_colour cr (List.nth colours st.reference);
+        cross cr (List.nth qs st.reference) (3.0 *. pixel);
         Cairo.stroke cr;
         (* ring highlight around the selected body *)
-        let sx, sy = position_of_nth s0 state.selected in
-        circle cr (List.nth colours state.selected) ((sx, sy), 2.0 *. pixel);
-        Cairo.set_line_width cr (0.75 *. pixel);
-        Cairo.stroke cr; (* NB. picks up colour from `circle` call *)
+        let q_sel = List.nth qs st.selected in
+        set_colour cr (List.nth colours st.selected);
+        circle cr (q_sel, 2.0 *. pixel);
+        Cairo.stroke cr;
         (* thrust direction line from the selected body *)
-        let (dx, dy) =
-          thrust_vec state.thrust_mode state.thrust_angle
-            (List.nth (snd s0) state.selected)
-        and len = pixel *. (5.0 +. 0.5 *. float_of_int state.thrust_steps) in
-        Cairo.move_to cr sx sy;
-        Cairo.line_to cr (sx +. len *. dx) (sy +. len *. dy);
+        let uvec = thrust_vec st.thrust_mode st.thrust_angle
+        and len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
+        segment cr q_sel ((pixel *. len) *> uvec (List.nth ps st.selected));
         Cairo.stroke cr);
 
     let energy = energy_of_state s0 in
     let t_now = get_time () in
-    let spf_actual = 0.98 *. state.spf_actual +. 0.02 *. (t_now -. state.t_last) in
+    let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
-    let thrust_deg = int_of_float (Float.round (state.thrust_angle *. (180.0 /. Float.pi))) in
+    let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d deg, k:%d"
-                  t0 energy fps (1.0 /. state.spf_target) state.n_steps
-                  (float_of_int state.n_steps *. state.dt) thrust_deg state.thrust_steps in
+                  t0 energy fps (1.0 /. st.spf_target) st.n_steps
+                  (float_of_int st.n_steps *. st.dt) thrust_deg st.thrust_steps in
 
     Cairo.set_source_rgb cr 0.9 0.5 0.05;
     Cairo.move_to cr 8. (height -. 8.);
     Cairo.set_font_size cr 16.;
     Cairo.show_text cr text;
-    if state.show_help then begin
+    if st.show_help then begin
       draw_help (width,height) cr;
-      { state with t_last=t_now; spf_actual }
+      { st with t_last=t_now; spf_actual }
     end else
-      { state with ds=iterate state.n_steps (advance state.dt) state.ds;
-                   t_last=t_now; spf_actual} in
+      { st with ds=iterate st.n_steps (advance st.dt) st.ds; t_last=t_now; spf_actual} in
 
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
