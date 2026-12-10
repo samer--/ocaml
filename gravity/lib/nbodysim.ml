@@ -176,13 +176,12 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let draw_help (width,height) cr =
     (* dim the simulation behind the help *)
-    Cairo.set_source_rgba cr 0.0 0.0 0.0 0.5;
+    Cairo.set_source_rgba cr 0.0 0.0 0.0 0.4;
     Cairo.rectangle cr 0. 0. ~w:width ~h:height;
     Cairo.fill cr;
 
     let title = "Key bindings" in
     Cairo.set_source_rgb cr 1.0 1.0 1.0;
-    Cairo.select_font_face cr "Menlo";
     Cairo.set_font_size cr 26.;
     let te = Cairo.text_extents cr title in
     Cairo.move_to cr ((width -. te.width) /. 2.) 50.;
@@ -211,6 +210,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       | None -> (0.0,0.0)
       | Some i -> List.nth qs i
     in
+    Cairo.select_font_face cr "Menlo";
     in_world_coordinates (width/.2.) (height/.2.) st.kx origin cr
       (fun cr pixel ->
         qs |> List.map (fun (x,y) -> Point (x,y))
@@ -247,9 +247,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
                   t0 energy fps (1.0 /. st.spf_target) st.n_steps (float_of_int st.n_steps *. st.dt)
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
-    Cairo.set_source_rgb cr 0.9 0.5 0.05;
+    Cairo.set_source_rgb cr 0.9 0.9 0.9;
     Cairo.move_to cr 8. (height -. 8.);
-    Cairo.set_font_size cr 16.;
+    Cairo.set_font_size cr 14.;
     Cairo.show_text cr text;
     if st.show_help then begin
       draw_help (width,height) cr;
