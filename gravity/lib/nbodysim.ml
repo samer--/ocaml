@@ -6,9 +6,9 @@ exception IgnoredKey
 type thrust_mode = Absolute | Tangential | Radial
 
 type 's state = { kx: float (* spatial zoom factor *)
-                ; dt: float (* target integration step (grain) *)
+                ; kt: float (* simulated seconds per real second *)
+                ; grain: float (* target integration step (grain) *)
                 ; pending: float (* accrued but not yet integrated sim time *)
-                ; time_scale: float (* simulated seconds per real second *)
                 ; spf_actual: float (* actual seconds per frame *)
                 ; ds: float * 's (* simulated time and coordinates *)
                 ; t_last: float (* physical time of last frame *)
@@ -40,9 +40,10 @@ let max_steps = 2048      (* per-frame integration step cap *)
 
 (* Plan the frame: adaptive step count for the total sim time at the target
    grain, returning the count and the exact step size covering the total. *)
-let plan_frame total dt =
-  let n = Utils.clamp 1 max_steps (int_of_float (Float.round (total /. dt))) in
-  (n, total /. float_of_int n)
+let plan_frame total grain =
+  let n = Float.(round (abs total /. grain)) in
+  let n' = Utils.clamp 1 max_steps (int_of_float n) in
+  (n', total /. float_of_int n')
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
@@ -130,15 +131,11 @@ let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
     {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 32.0)}
   in
   let bindings =
-    [ (Char.code '[', "[",  "coarser integration (larger step)",
-       fun s -> {s with dt = s.dt *. 2.0})
-    ; (Char.code ']', "]",  "finer integration (smaller step)",
-       fun s -> {s with dt = s.dt *. 0.5})
-    ; (Char.code '+', "+",  "speed up simulated time",
-       fun s -> {s with time_scale = s.time_scale *. 1.25})
-    ; (Char.code '_', "_",  "slow down simulated time",
-       fun s -> {s with time_scale = s.time_scale *. 0.8})
-    ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(~-.(s.dt))})
+    [ (Char.code '[', "[",  "coarser integration (larger step)", fun s -> {s with grain = s.grain *. 2.0})
+    ; (Char.code ']', "]",  "finer integration (smaller step)", fun s -> {s with grain = s.grain *. 0.5})
+    ; (Char.code '+', "+",  "speed up simulated time", fun s -> {s with kt = s.kt *. 1.25})
+    ; (Char.code '_', "_",  "slow down simulated time", fun s -> {s with kt = s.kt *. 0.8})
+    ; (Char.code 'r', "r",  "reverse time", fun s -> {s with kt=(~-.(s.kt))})
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
@@ -237,28 +234,26 @@ let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
     let fps = 1. /. spf_actual in
     (* plan this frame's integration: real elapsed times the time scale, capped *)
     let elapsed = t_now -. st.t_last in
-    let total = st.pending +. elapsed *. st.time_scale in
-    let capped = min total max_sim_delta in
-    let n, dt' = plan_frame capped st.dt in
+    let total = st.pending +. elapsed *. st.kt in
+    let capped = Utils.clamp (~-.max_sim_delta) max_sim_delta total in
+    let n, dt' = plan_frame capped st.grain in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f, TS:%6.2f, N:%d, DT:%g, THRUST:%3d° %s MAG %d, THR:%s"
-                  t0 energy fps st.time_scale n dt'
+    let text = Printf.sprintf "T:%6.2f s, H:%8.5g, FPS:%4.0f, KT:%6.2f, N:%3d, DT:%6.3f ms, THRUST:%3d° %s MAG %d, THR:%s"
+                  t0 energy fps st.kt n (1000.0 *. dt')
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
     Cairo.move_to cr 8. (height -. 8.);
-    Cairo.set_font_size cr 14.;
+    Cairo.set_font_size cr 13.;
     Cairo.show_text cr text;
     if st.show_help then begin
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let step ds =
-        (match st.thrust with None -> ds | Some sign -> apply_thrust st sign dt' ds)
-        |> advance dt'
-      in
-      { st with ds=iterate n step st.ds; pending=total-.capped; t_last=t_now; spf_actual } in
+      let thruster sign = fun f ds -> f (apply_thrust st sign dt' ds) in
+      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt') in
+      { st with ds=iterate n advance' st.ds; pending=total -. capped; t_last=t_now; spf_actual} in
 
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -273,7 +268,7 @@ let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
     try handle s code, true
     with IgnoredKey -> s, true
   in
-  ( { dt=grain; pending=0.0; time_scale=1.0; spf_actual=0.0167
+  ( { grain; pending=0.0; kt=1.0; spf_actual=0.0167
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None},

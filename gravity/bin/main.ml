@@ -119,15 +119,13 @@ let run (system, system_name) (integrator : (module INTEGRATOR)) grain softness 
   | Some num_iter ->
     let open Core_bench in
     let energy_of_state, advance, s0 = sys in
-    let offline_run num_iter dt =
-      let advance' s =
-        ignore (energy_of_state (snd s));
-        iterate 16 (advance (dt /. 16.)) s
-      in
-      ignore (iterate num_iter advance' (0.0, s0))
+    let advance' = advance grain in
+    let step s =
+      ignore (energy_of_state (snd s));
+      iterate 32 advance' s
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = offline_run num_iter grain in
+    let run () = ignore (iterate num_iter step (0.0, s0)) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     let open Gtktools in
