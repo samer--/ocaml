@@ -129,7 +129,7 @@ let run (system, system_name) (integrator : (module INTEGRATOR)) grain softness 
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     let open Gtktools in
-    with_system setup_pixmap_backing animate_with_light_timer
+    with_system setup_pixmap_backing animate_with_timeouts
                 (Nbodysim.gtk_system grain colours masses sys)
 
 let cmd =

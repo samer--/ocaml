@@ -89,22 +89,13 @@ let setup_pixmap_backing _connect draw_cr area _w sref =
     let h = float area#misc#allocated_height in
     Cairo.set_source_rgb cr 0.0 0.0 0.0;
     Cairo.paint cr;
-    sref := draw_cr (w, h) cr !sref;
-    area#misc#queue_draw ()
+    sref := draw_cr (w, h) cr !sref
   in
 
   area#misc#set_double_buffered false;
   ignore (area#event#connect#configure ~callback:(configure ()));
   ignore (area#misc#connect#draw ~callback:on_draw);
   (paint_backing, fun () -> area#misc#queue_draw ())
-
-
-let animate_with_timeouts (ui: 's ui) =
-  let animate () =
-    if ui.should_stop () then ui.quit ();
-    ui.prepaint (); ui.paint (); true
-  in ignore (Glib.Timeout.add ~ms:(int_of_float (1000.0 *. ui.frame_period ())) ~callback:animate);
-  GMain.main ()
 
 let animate_with_loop (ui: 's ui) =
   let rec check_pending t =
@@ -116,22 +107,15 @@ let animate_with_loop (ui: 's ui) =
     check_pending (t +. ui.frame_period ())
   in update (get_time ())
 
-let animate_with_loop_max (ui: 's ui) =
-  let rec check_pending () =
-    if not (Glib.Main.pending ()) then update ()
-    else if Glib.Main.iteration false && not (ui.should_stop ()) then check_pending ()
-    else ()
-  and update () = ui.prepaint (); ui.paint (); check_pending ()
-  in update ()
-
-(* Light-timer driver: render and queue a draw at a short fixed interval.
+(* Timeout driven render loop: render and queue a draw at a short fixed interval.
    The simulation advances by the real elapsed time measured in the draw,
    so this cadence only sets how often we sample and redraw; it does not
    control the simulation speed. *)
-let animate_with_light_timer (ui: 's ui) =
+let animate_with_timeouts (ui: 's ui) =
   let animate () =
-    if ui.should_stop () then begin ui.quit (); false end
-    else begin ui.prepaint (); true end
+    if ui.should_stop () then (ui.quit (); false)
+    else (ui.prepaint (); ui.paint (); true)
   in
-  ignore (Glib.Timeout.add ~ms:4 ~callback:animate);
+  let ms = int_of_float (1000.0 *. ui.frame_period ()) in
+  ignore (Glib.Timeout.add ~ms ~callback:animate);
   GMain.main ()
