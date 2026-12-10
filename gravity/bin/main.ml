@@ -63,7 +63,13 @@ let three_body =
   ; red,    (256., zeroV     , 2. *> v)
   ]
 
-let systems = [sun_two_planets; sun_contra_planets; sun_planet_moons; binary_suns; three_body]
+let systems =
+  [ sun_two_planets,       ("sun-two-planets",    "1 star, 2 planets")
+  ; sun_contra_planets,    ("sun-contra-planets", "1 star, 3 planets (one retrograde)")
+  ; sun_planet_moons,      ("sun-planet-moons",   "1 star, 1 planet, 1 moon, 1 spacecraft")
+  ; binary_suns,           ("binary-suns",        "2 stars in tight orbit, 2 planets")
+  ; three_body,            ("three-body",         "Stable figure-8 three-body orbit")
+  ]
 
 (* ---- Integrators ---- *)
 
@@ -79,19 +85,12 @@ let integrators : ((module INTEGRATOR) * (string * string)) list =
 
 open Cmdliner
 
-let system_choices =
-  [ "sun-two-planets",   0, "1 star, 2 planets"
-  ; "sun-contra-planets", 1, "1 star, 3 planets (one retrograde)"
-  ; "sun-planet-moons",   2, "1 star, 1 planet, 1 moon, 1 spacecraft"
-  ; "binary-suns",        3, "2 stars in tight orbit, 2 planets"
-  ; "three-body",         4, "Stable figure-8 three-body orbit"
-  ]
-
 let system =
   let doc = "Predefined system to simulate." in
   let docv = "SYSTEM" in
-  let choices = Arg.enum (List.map (fun (n,i,_) -> (n,i)) system_choices) in
-  Arg.(value & opt choices 2 & info ["system"; "s"] ~doc ~docv)
+  let choices = Arg.enum (List.map (fun (b,(n,_)) -> (n,(b,n))) systems) in
+  let default = let (b,(n,_)) = List.nth systems 2 in (b,n) in
+  Arg.(value & opt choices default & info ["system"; "s"] ~doc ~docv)
 
 let integrator =
   let doc = "Numerical integration method." in
@@ -119,10 +118,10 @@ let bench =
 
 (* ---- Main ---- *)
 
-let run system_idx (integrator : (module INTEGRATOR)) fps0 softness bench_iters =
+let run (system, system_name) (integrator : (module INTEGRATOR)) fps0 softness bench_iters =
   let open Utils in
   let module GravSim = Gravity.Sim2D (val integrator) in
-  let colours, bodies = unzip (List.nth systems system_idx) in
+  let colours, bodies = unzip system in
   let masses = List.map (fun (m,_,_) -> m) bodies in
   let sys = GravSim.system softness bodies in
 
@@ -137,7 +136,7 @@ let run system_idx (integrator : (module INTEGRATOR)) fps0 softness bench_iters 
       in
       ignore (iterate num_iter advance' (0.0, s0))
     in
-    let name = Printf.sprintf "system %d" system_idx in
+    let name = Printf.sprintf "system %s" system_name in
     let run () = offline_run num_iter (1.0 /. fps0) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
