@@ -46,6 +46,8 @@ let wrap_angle a =
 
 let impulse_factor = 2.0
 
+let shift_flag = 0x1_0000
+
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
                 ; n_steps: int
@@ -61,6 +63,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust_angle: float (* radians *)
                 ; thrust_mode: thrust_mode
                 ; thrust_steps: int (* logarithmic impulse size *)
+                ; thrust: float option
                 }
 
 type shape = Point of (float * float)
@@ -122,6 +125,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
     in {s with ds = (t, (qs, ps'))}
   in
+  let apply_thrust st sign masses (t, (qs, ps)) =
+    let dir = thrust_vec st masses qs ps in
+    let a = impulse_factor ** float_of_int st.thrust_steps *. v_ref in
+    let dp = sign *. a *. st.dt *. List.nth masses st.selected *> dir in
+    let ps' = List.mapi (fun i p -> if i = st.selected then p <+> dp else p) ps in
+    (t, (qs, ps'))
+  in
   let adjust_thrust delta s =
     {s with thrust_steps = Utils.clamp (-6) 6 (delta + s.thrust_steps)}
   in
@@ -154,6 +164,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (GdkKeysyms._Right, "→", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "↑", "apply a forward thrust kick", apply_kick 1.0)
     ; (GdkKeysyms._Down, "↓", "apply a reverse thrust kick", apply_kick (-1.0))
+    ; (shift_flag + GdkKeysyms._Up, "Shift+Up",   "continuous thrust forward on",  fun s -> {s with thrust = Some 1.0})
+    ; (shift_flag + GdkKeysyms._Down, "Shift+Down", "continuous thrust reverse on", fun s -> {s with thrust = Some (-1.0)})
+    ; (Char.code '.', ".", "continuous thrust off", fun s -> {s with thrust = None})
     ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
     ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
     ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
@@ -235,9 +248,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f (%4.0f), N: %d N*DT: %f, THRUST:%3d° %s MAG %d"
+    let thrust_state = match st.thrust with None -> "OFF" | Some 1.0 -> "FWD" | Some _ -> "REV" in
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f (%4.0f), N: %d N*DT: %f, THRUST:%3d° %s MAG %d, THR:%s"
                   t0 energy fps (1.0 /. st.spf_target) st.n_steps (float_of_int st.n_steps *. st.dt)
-                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps in
+                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
     Cairo.set_source_rgb cr 0.9 0.5 0.05;
     Cairo.move_to cr 8. (height -. 8.);
@@ -247,7 +261,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      { st with ds=iterate st.n_steps (advance st.dt) st.ds; t_last=t_now; spf_actual} in
+      let step_advance ds =
+        (match st.thrust with
+         | None -> ds
+         | Some sign -> apply_thrust st sign masses ds)
+        |> advance st.dt
+      in
+      { st with ds=iterate st.n_steps step_advance st.ds; t_last=t_now; spf_actual} in
 
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -256,15 +276,16 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   in
 
   let key_press s ev =
-    let code, _ = GdkEvent.Key.(keyval ev, string ev) in
-    (* Printf.printf "keypress %d (%s)\n%!" code str; *)
+    let code, _, st = GdkEvent.Key.(keyval ev, string ev, state ev) in
+    let code = if List.mem `SHIFT st then code + shift_flag else code in
     try handle s code, true
     with IgnoredKey -> s, true
   in
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
-    ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0},
+    ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
+    ; thrust_steps=0; thrust=None},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
