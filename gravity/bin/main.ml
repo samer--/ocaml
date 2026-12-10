@@ -138,33 +138,28 @@ let cmd =
   let doc = "Gravitational motion simulator with symbolic equation derivation." in
   let sdocs = Manpage.s_common_options in
   let exits = Cmd.Exit.defaults in
-  let man = [
-    `S Manpage.s_description;
-    `P "Simulates the motion of massive objects under mutual \
-        gravitational attraction. The equations of motion are derived \
-        symbolically from the Hamiltonian at startup, then evaluated \
-        numerically each frame.";
-    `S "SYSTEMS";
-    `P "$(b,sun-two-planets)       — 1 star, 2 planets";
-    `P "$(b,sun-contra-planets)   — 1 star, 3 planets (one retrograde)";
-    `P "$(b,sun-planet-moons)     — 1 star, 1 planet, 1 moon, 1 spacecraft";
-    `P "$(b,binary-suns)          — 2 stars in tight orbit, 2 planets";
-    `P "$(b,three-body)           — Stable figure-8 three-body orbit";
-    `S "INTEGRATORS";
-    `P "$(b,rk4)    — Runge-Kutta 4th order (not symplectic)";
-    `P "$(b,verlet) — Hamiltonian Verlet (symplectic, 2nd order)";
-    `P "$(b,sym2)   — Symplectic 2nd order (Yoshida)";
-    `P "$(b,sym3)   — Symplectic 3rd order (Yoshida)";
-    `P "$(b,sym4)   — Symplectic 4th order (Yoshida)";
-    `S "KEYBOARD CONTROLS";
-    `P "Press q to quit, or h to display the available keyboard controls";
-    `S Manpage.s_examples;
-    `P "$(b,gravity --system sun-planet-moons --integrator verlet)";
-    `P "$(b,gravity -s three-body -i sym4 --fps 50 --softness 0.002)";
-    `P "$(b,gravity -s binary-suns --bench 1000)";
-    `S Manpage.s_bugs;
-    `P "Report bugs at https://github.com/samer--/ocaml/issues";
-  ] in
+  let man_entry (name, desc) =
+    `P (Printf.sprintf "$(b,%s) — %s" name desc)
+  in
+  let man =
+    [ `S Manpage.s_description;
+      `P "Simulates the motion of massive objects under mutual \
+          gravitational attraction. The equations of motion are derived \
+          symbolically from the Hamiltonian at startup, then evaluated \
+          numerically each frame.";
+      `S "SYSTEMS" ]
+    @ List.map man_entry (List.map (fun ((n,d),_) -> (n,d)) systems)
+    @ [ `S "INTEGRATORS" ]
+    @ List.map man_entry (List.map (fun (_,(n,d)) -> (n,d)) integrators)
+    @ [ `S "KEYBOARD CONTROLS";
+        `P "Press q to quit, or h to display the available keyboard controls";
+        `S Manpage.s_examples;
+        `P "$(b,gravity --system sun-planet-moons --integrator verlet)";
+        `P "$(b,gravity -s three-body -i sym4 --fps 50 --softness 0.002)";
+        `P "$(b,gravity -s binary-suns --bench 1000)";
+        `S Manpage.s_bugs;
+        `P "Report bugs at https://github.com/samer--/ocaml/issues" ]
+  in
   let info = Cmd.info "gravity" ~version:"1.1" ~doc ~sdocs ~exits ~man in
   Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench)
 
