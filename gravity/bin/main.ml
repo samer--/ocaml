@@ -37,11 +37,18 @@ let systems =
     ; red,    (20.0 , -1.00 *> unit1,  1.00 *> unit2)
     ; green,  (20.0 , -1.50 *> unit1,  1.00 *> unit2)
     ]
-  ; ("sun-planet-moons",   "1 star, 1 planet, 1 moon, 1 spacecraft"),
+  ; ("sun-planet-moons",   "1 star, 1 planet, 2 moons"),
     [ yellow, (500.0, zeroV           , -0.02 *> unit2)
     ; blue,   (  8.0,  2.00 *> unit1  ,  1.00 *> unit2)
     ; red,    (  0.1,  2.10 *> unit1  ,  1.60 *> unit2)
     ; white,  (  0.5,  2.20 *> unit1  ,  1.40 *> unit2)
+    ]
+  ; ("sun-two-planets-moons",   "1 star, 2 planets, 1 moon, 1 spacecraft"),
+    [ yellow, (500.0, zeroV           , -0.02 *> unit2)
+    ; blue,   (  8.0,  2.00 *> unit1  ,  1.00 *> unit2)
+    ; green,  (  8.0, -4.00 *> unit1  , -0.70 *> unit2)
+    ; red,    (0.001,  2.10 *> unit1  ,  1.60 *> unit2)
+    ; white,  (  0.1,  2.20 *> unit1  ,  1.40 *> unit2)
     ]
   ; ("binary-suns",        "2 stars in tight orbit, 2 planets"),
     [ yellow, (300.,   0.08  *> unit1, -2.0 *> unit2)
