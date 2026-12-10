@@ -9,6 +9,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; kt: float (* simulated seconds per real second *)
                 ; grain: float (* target integration step (grain) *)
                 ; pending: float (* accrued but not yet integrated sim time *)
+                ; spf_target: float (* target seconds per frame *)
                 ; spf_actual: float (* actual seconds per frame *)
                 ; ds: float * 's (* simulated time and coordinates *)
                 ; t_last: float (* physical time of last frame *)
@@ -109,7 +110,7 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
   Cairo.restore cr
 
 
-let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
+let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
 
@@ -131,7 +132,9 @@ let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
     {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 32.0)}
   in
   let bindings =
-    [ (Char.code '[', "[",  "coarser integration (larger step)", fun s -> {s with grain = s.grain *. 2.0})
+    [ (Char.code '<', "<",  "slower frame rate", fun s -> {s with spf_target=1.25 *. s.spf_target})
+    ; (Char.code '>', ">",  "faster frame rate", fun s -> {s with spf_target=max 0.005 (0.8 *. s.spf_target)})
+    ; (Char.code '[', "[",  "coarser integration (larger step)", fun s -> {s with grain = s.grain *. 2.0})
     ; (Char.code ']', "]",  "finer integration (smaller step)", fun s -> {s with grain = s.grain *. 0.5})
     ; (Char.code '+', "+",  "speed up simulated time", fun s -> {s with kt = s.kt *. 1.25})
     ; (Char.code '_', "_",  "slow down simulated time", fun s -> {s with kt = s.kt *. 0.8})
@@ -239,8 +242,8 @@ let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
     let n, dt' = plan_frame capped st.grain in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f s, H:%8.5g, FPS:%4.0f, KT:%6.2f, N:%3d, DT:%6.3f ms, THRUST:%3d° %s MAG %d, THR:%s"
-                  t0 energy fps st.kt n (1000.0 *. dt')
+    let text = Printf.sprintf "T:%6.2f s, H:%8.5g, FPS:%4.0f(%.0f), KT:%.2f, N:%3d, DT:%6.3f ms, THRUST:%3d° %s MAG %d, THR:%s"
+                  t0 energy fps (1.0 /. st.spf_target) st.kt n (1000.0 *. dt')
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
@@ -268,11 +271,12 @@ let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
     try handle s code, true
     with IgnoredKey -> s, true
   in
-  ( { grain; pending=0.0; kt=1.0; spf_actual=0.0167
+  let grain = spf /. 32.0 in
+  ( { grain; pending=0.0; kt=1.0; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None},
-    (fun _ -> 1.0 /. 60.0), (fun s -> s.stop), draw,
+    (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
 

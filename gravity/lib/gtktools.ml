@@ -76,13 +76,11 @@ let setup_pixmap_backing _connect draw_cr area _w sref =
       backing := Cairo.Image.create Cairo.Image.ARGB32 ~w:width ~h:height;
     true
   in
-
   let on_draw (ctx : Cairo.context) =
     Cairo.set_source_surface ctx !backing ~x:0. ~y:0.;
     Cairo.paint ctx;
     true
   in
-
   let paint_backing () =
     let cr = Cairo.create !backing in
     let w = float area#misc#allocated_width in
@@ -91,12 +89,29 @@ let setup_pixmap_backing _connect draw_cr area _w sref =
     Cairo.paint cr;
     sref := draw_cr (w, h) cr !sref
   in
-
   area#misc#set_double_buffered false;
   ignore (area#event#connect#configure ~callback:(configure ()));
   ignore (area#misc#connect#draw ~callback:on_draw);
   (paint_backing, fun () -> area#misc#queue_draw ())
 
+
+(* Timeout driven render loop: render and queue a draw at a short interval
+   determined by the frame period returned by the `ui`. Timing will drift,
+   but the simulation advances by the real elapsed time measured in the
+   draw, so this cadence only sets how often we sample and redraw; it does
+   not control the simulation speed. *)
+let animate_with_timeouts (ui: 's ui) =
+  let animate () =
+    if ui.should_stop () then (ui.quit (); false)
+    else (ui.prepaint (); ui.paint (); true)
+  in
+  (* NB this cannot respond to dynamic frame_period changes *)
+  let ms = int_of_float (1000.0 *. ui.frame_period ()) in
+  ignore (Glib.Timeout.add ~ms ~callback:animate);
+  GMain.main ()
+
+(* Synchronous sleep-based timing loop. Will not drift.
+   Painting is still queued asynchronously however. *)
 let animate_with_loop (ui: 's ui) =
   let rec check_pending t =
     if not (Glib.Main.pending ()) then update t
@@ -106,16 +121,3 @@ let animate_with_loop (ui: 's ui) =
     ui.prepaint (); sleep_until t; ui.paint ();
     check_pending (t +. ui.frame_period ())
   in update (get_time ())
-
-(* Timeout driven render loop: render and queue a draw at a short fixed interval.
-   The simulation advances by the real elapsed time measured in the draw,
-   so this cadence only sets how often we sample and redraw; it does not
-   control the simulation speed. *)
-let animate_with_timeouts (ui: 's ui) =
-  let animate () =
-    if ui.should_stop () then (ui.quit (); false)
-    else (ui.prepaint (); ui.paint (); true)
-  in
-  let ms = int_of_float (1000.0 *. ui.frame_period ()) in
-  ignore (Glib.Timeout.add ~ms ~callback:animate);
-  GMain.main ()
