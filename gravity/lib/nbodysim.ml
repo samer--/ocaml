@@ -277,7 +277,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let key_press s ev =
     let code, _, st = GdkEvent.Key.(keyval ev, string ev, state ev) in
-    let code = if List.mem `SHIFT st then code + shift_flag else code in
+    (* only fold the shift flag into keys whose keysym ignores shift, e.g. arrows *)
+    let code = if List.mem `SHIFT st && code >= 0xff00 then code + shift_flag else code in
     try handle s code, true
     with IgnoredKey -> s, true
   in
