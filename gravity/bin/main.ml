@@ -26,49 +26,39 @@ let zeroV = (0.0, 0.0)
 let unit1 = (1.0, 0.0)
 let unit2 = (0.0, 1.0)
 
-let sun_two_planets =
-  [ yellow, (500., zeroV          , zeroV)
-  ; blue,   (10. , unit1          ,  1.0 *> unit2)
-  ; red,    (0.1 , negV (unit1)   , -1.0 *> unit2)
-  ]
-
-let sun_contra_planets =
-  [ yellow, (500.0, zeroV         , -0.15 *> unit2)
-  ; blue,   (50.0 ,  1.00 *> unit1,  1.10 *> unit2)
-  ; red,    (20.0 , -1.00 *> unit1,  1.00 *> unit2)
-  ; green,  (20.0 , -1.50 *> unit1,  1.00 *> unit2)
-  ]
-
-let sun_planet_moons =
-  [ yellow, (500.0, zeroV           , -0.02 *> unit2)
-  ; blue,   (  8.0,  2.00 *> unit1  ,  1.00 *> unit2)
-  ; red,    (  0.1,  2.10 *> unit1  ,  1.60 *> unit2)
-  ; white,  (  0.5,  2.20 *> unit1  ,  1.40 *> unit2)
-  ]
-
-let binary_suns =
-  [ yellow, (300.,   0.08  *> unit1, -2.0 *> unit2)
-  ; blue,   (300., (-0.08) *> unit1,  2.0 *> unit2)
-  ; green,  ( 10.,  unit1          ,  1.5 *> unit2)
-  ; red,    (  0.1, negV (unit1)   , -1.5 *> unit2)
-  ]
-
-let three_body =
-  (* Stable figure-8 three-body orbit
-     https://joemcewen.github.io/_pages/codes/3body/
-     https://arxiv.org/abs/math/0011268 *)
-  let a, b, v = (0.97000436, 0.24308753, (0.46620368, 0.4323657)) in
-  [ yellow, (256., (-.a,   b), negV v)
-  ; green,  (256., (  a, -.b), negV v)
-  ; red,    (256., zeroV     , 2. *> v)
-  ]
-
 let systems =
-  [ sun_two_planets,       ("sun-two-planets",    "1 star, 2 planets")
-  ; sun_contra_planets,    ("sun-contra-planets", "1 star, 3 planets (one retrograde)")
-  ; sun_planet_moons,      ("sun-planet-moons",   "1 star, 1 planet, 1 moon, 1 spacecraft")
-  ; binary_suns,           ("binary-suns",        "2 stars in tight orbit, 2 planets")
-  ; three_body,            ("three-body",         "Stable figure-8 three-body orbit")
+  [ ("sun-two-planets",    "1 star, 2 planets"),
+    [ yellow, (500., zeroV          , zeroV)
+    ; blue,   (10. , unit1          ,  1.0 *> unit2)
+    ; red,    (0.1 , negV (unit1)   , -1.0 *> unit2)
+    ]
+  ; ("sun-contra-planets", "1 star, 3 planets (one retrograde)"),
+    [ yellow, (500.0, zeroV         , -0.15 *> unit2)
+    ; blue,   (50.0 ,  1.00 *> unit1,  1.10 *> unit2)
+    ; red,    (20.0 , -1.00 *> unit1,  1.00 *> unit2)
+    ; green,  (20.0 , -1.50 *> unit1,  1.00 *> unit2)
+    ]
+  ; ("sun-planet-moons",   "1 star, 1 planet, 1 moon, 1 spacecraft"),
+    [ yellow, (500.0, zeroV           , -0.02 *> unit2)
+    ; blue,   (  8.0,  2.00 *> unit1  ,  1.00 *> unit2)
+    ; red,    (  0.1,  2.10 *> unit1  ,  1.60 *> unit2)
+    ; white,  (  0.5,  2.20 *> unit1  ,  1.40 *> unit2)
+    ]
+  ; ("binary-suns",        "2 stars in tight orbit, 2 planets"),
+    [ yellow, (300.,   0.08  *> unit1, -2.0 *> unit2)
+    ; blue,   (300., (-0.08) *> unit1,  2.0 *> unit2)
+    ; green,  ( 10.,  unit1          ,  1.5 *> unit2)
+    ; red,    (  0.1, negV (unit1)   , -1.5 *> unit2)
+    ]
+  ; ("three-body",         "Stable figure-8 three-body orbit"),
+    (* Stable figure-8 three-body orbit
+       https://joemcewen.github.io/_pages/codes/3body/
+       https://arxiv.org/abs/math/0011268 *)
+    (let a, b, v = (0.97000436, 0.24308753, (0.46620368, 0.4323657)) in
+    [ yellow, (256., (-.a,   b), negV v)
+    ; green,  (256., (  a, -.b), negV v)
+    ; red,    (256., zeroV     , 2. *> v)
+    ])
   ]
 
 (* ---- Integrators ---- *)
@@ -88,8 +78,8 @@ open Cmdliner
 let system =
   let doc = "Predefined system to simulate." in
   let docv = "SYSTEM" in
-  let choices = Arg.enum (List.map (fun (b,(n,_)) -> (n,(b,n))) systems) in
-  let default = let (b,(n,_)) = List.nth systems 2 in (b,n) in
+  let choices = Arg.enum (List.map (fun ((n,_),b) -> (n,(b,n))) systems) in
+  let default = let ((n,_),b) = List.nth systems 2 in (b,n) in
   Arg.(value & opt choices default & info ["system"; "s"] ~doc ~docv)
 
 let integrator =
