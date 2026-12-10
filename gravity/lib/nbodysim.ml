@@ -73,8 +73,8 @@ let thrust_vec s masses qs ps =
     | Radial -> (List.nth qs s.selected) <-> (List.nth qs s.reference)
   in
   let (x, y) = normalize vdir in
-  let base = if x = 0.0 && y = 0.0 then (1.0, 0.0) else (x, y) in
-  rotate s.thrust_angle base
+  (if x = 0.0 && y = 0.0 then (1.0, 0.0) else (x, y))
+  |> rotate s.thrust_angle
 
 let set_colour cr (r,g,b) = Cairo.set_source_rgb cr r g b
 
@@ -235,7 +235,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
-    let text = Printf.sprintf "t:%6.2f, H:%8.5g, fps:%4.0f (%4.0f), n: %d n*dt: %f, thrust:%3d° %s mag %d"
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f (%4.0f), N: %d N*DT: %f, THRUST:%3d° %s MAG %d"
                   t0 energy fps (1.0 /. st.spf_target) st.n_steps (float_of_int st.n_steps *. st.dt)
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps in
 
