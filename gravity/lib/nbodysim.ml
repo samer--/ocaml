@@ -6,9 +6,9 @@ exception IgnoredKey
 type thrust_mode = Absolute | Tangential | Radial
 
 type 's state = { kx: float (* spatial zoom factor *)
-                ; dt: float (* simulated time delta per step *)
-                ; n_steps: int
-                ; spf_target: float (* target seconds per frame *)
+                ; dt: float (* target integration step (grain) *)
+                ; pending: float (* accrued but not yet integrated sim time *)
+                ; time_scale: float (* simulated seconds per real second *)
                 ; spf_actual: float (* actual seconds per frame *)
                 ; ds: float * 's (* simulated time and coordinates *)
                 ; t_last: float (* physical time of last frame *)
@@ -35,6 +35,14 @@ let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
 let shift = 0x1_0000
+let max_sim_delta = 0.5   (* per-frame sim-time cap (simulated seconds) *)
+let max_steps = 2048      (* per-frame integration step cap *)
+
+(* Plan the frame: adaptive step count for the total sim time at the target
+   grain, returning the count and the exact step size covering the total. *)
+let plan_frame total dt =
+  let n = Utils.clamp 1 max_steps (int_of_float (Float.round (total /. dt))) in
+  (n, total /. float_of_int n)
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
@@ -100,20 +108,10 @@ let in_world_coordinates cx cy kx (ox,oy) cr f =
   Cairo.restore cr
 
 
-let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
+let state_machine (energy_of_state, advance, s0) masses colours grain t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
 
-  let adjust factor a n =
-    (* multiply n by approx factor, keeping n an integer and a/n constant *)
-    let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
-    a *. (adjusted_n /. Float.of_int n), int_of_float adjusted_n
-  in
-  let adjust' factor a n =
-    (* multiply n by approx factor, keeping n an integer and a*n constant *)
-    let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
-    a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
-  in
   let add_impulse k s qs ps =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
@@ -122,8 +120,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let apply_kick sign ({ds=(t, (qs,ps)); _} as s) =
     {s with ds = (t, (qs, add_impulse sign s qs ps))}
   in
-  let apply_thrust s sign (t, (qs, ps)) =
-    (t, (qs, add_impulse (sign *. s.dt) s qs ps))
+  let apply_thrust s sign dt (t, (qs, ps)) =
+    (t, (qs, add_impulse (sign *. dt) s qs ps))
   in
   let adjust_thrust delta s =
     {s with thrust_steps = Utils.clamp (-6) 6 (delta + s.thrust_steps)}
@@ -132,18 +130,14 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 32.0)}
   in
   let bindings =
-    [ (Char.code '<', "<",  "slower frame rate (more steps per frame)",
-       fun s -> let spf_target, n_steps = adjust 1.25 s.spf_target s.n_steps in {s with spf_target; n_steps})
-    ; (Char.code '>', ">",  "faster frame rate (fewer steps per frame)",
-       fun s -> let spf_target, n_steps = adjust 0.8  s.spf_target s.n_steps in {s with spf_target; n_steps})
-    ; (Char.code '[', "[",  "coarser integration (larger time step)",
-       fun s -> let dt, n_steps = adjust' 0.5 s.dt s.n_steps in {s with dt; n_steps})
-    ; (Char.code ']', "]",  "finer integration (smaller time step)",
-       fun s -> let dt, n_steps = adjust' 2.0 s.dt s.n_steps in {s with dt; n_steps})
+    [ (Char.code '[', "[",  "coarser integration (larger step)",
+       fun s -> {s with dt = s.dt *. 2.0})
+    ; (Char.code ']', "]",  "finer integration (smaller step)",
+       fun s -> {s with dt = s.dt *. 0.5})
     ; (Char.code '+', "+",  "speed up simulated time",
-       fun s -> let q, n_steps = adjust' 1.25 1.25 s.n_steps in {s with dt = q *. s.dt; n_steps})
+       fun s -> {s with time_scale = s.time_scale *. 1.25})
     ; (Char.code '_', "_",  "slow down simulated time",
-       fun s -> let q, n_steps = adjust' 0.8 0.8 s.n_steps in {s with dt = q *. s.dt; n_steps})
+       fun s -> {s with time_scale = s.time_scale *. 0.8})
     ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(~-.(s.dt))})
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
@@ -241,10 +235,15 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let t_now = get_time () in
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
+    (* plan this frame's integration: real elapsed times the time scale, capped *)
+    let elapsed = t_now -. st.t_last in
+    let total = st.pending +. elapsed *. st.time_scale in
+    let capped = min total max_sim_delta in
+    let n, dt' = plan_frame capped st.dt in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f (%4.0f), N: %d N*DT: %f, THRUST:%3d° %s MAG %d, THR:%s"
-                  t0 energy fps (1.0 /. st.spf_target) st.n_steps (float_of_int st.n_steps *. st.dt)
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f, TS:%6.2f, N:%d, DT:%g, THRUST:%3d° %s MAG %d, THR:%s"
+                  t0 energy fps st.time_scale n dt'
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
@@ -255,9 +254,11 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let thruster sign = fun f ds -> f (apply_thrust st sign ds) in
-      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance st.dt) in
-      { st with ds=iterate st.n_steps advance' st.ds; t_last=t_now; spf_actual} in
+      let step ds =
+        (match st.thrust with None -> ds | Some sign -> apply_thrust st sign dt' ds)
+        |> advance dt'
+      in
+      { st with ds=iterate n step st.ds; pending=total-.capped; t_last=t_now; spf_actual } in
 
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -272,12 +273,11 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     try handle s code, true
     with IgnoredKey -> s, true
   in
-  let n_steps = 32 in
-  ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
+  ( { dt=grain; pending=0.0; time_scale=1.0; spf_actual=0.0167
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None},
-    (fun s -> s.spf_target), (fun s -> s.stop), draw,
+    (fun _ -> 1.0 /. 60.0), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
 

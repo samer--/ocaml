@@ -89,9 +89,9 @@ let integrator =
   let default = fst (List.nth integrators 4) in
   Arg.(value & opt choices default & info ["integrator"; "i"] ~doc ~docv)
 
-let fps =
-  let doc = "Initial frames per second." in
-  Arg.(value & opt float 60.0 & info ["fps"] ~doc ~docv:"FPS")
+let grain_dt =
+  let doc = "Integration time step in seconds." in
+  Arg.(value & opt float (1.0 /. (60.0 *. 32.0)) & info ["dt"] ~doc ~docv:"DT")
 
 let softness =
   let doc = "If positive, then softening parameter to avoid singularity at zero \
@@ -108,7 +108,7 @@ let bench =
 
 (* ---- Main ---- *)
 
-let run (system, system_name) (integrator : (module INTEGRATOR)) fps0 softness bench_iters =
+let run (system, system_name) (integrator : (module INTEGRATOR)) grain softness bench_iters =
   let open Utils in
   let module GravSim = Gravity.Sim2D (val integrator) in
   let colours, bodies = unzip system in
@@ -127,12 +127,12 @@ let run (system, system_name) (integrator : (module INTEGRATOR)) fps0 softness b
       ignore (iterate num_iter advance' (0.0, s0))
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = offline_run num_iter (1.0 /. fps0) in
+    let run () = offline_run num_iter grain in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     let open Gtktools in
-    with_system setup_pixmap_backing animate_with_loop
-                (Nbodysim.gtk_system (1.0 /. fps0) colours masses sys)
+    with_system setup_pixmap_backing animate_with_light_timer
+                (Nbodysim.gtk_system grain colours masses sys)
 
 let cmd =
   let doc = "Gravitational motion simulator with symbolic equation derivation." in
@@ -155,12 +155,12 @@ let cmd =
         `P "Press q to quit, or h to display the available keyboard controls";
         `S Manpage.s_examples;
         `P "$(b,gravity --system sun-planet-moons --integrator verlet)";
-        `P "$(b,gravity -s three-body -i sym4 --fps 50 --softness 0.002)";
+        `P "$(b,gravity -s three-body -i sym4 --dt 0.0005 --softness 0.002)";
         `P "$(b,gravity -s binary-suns --bench 1000)";
         `S Manpage.s_bugs;
         `P "Report bugs at https://github.com/samer--/ocaml/issues" ]
   in
   let info = Cmd.info "gravity" ~version:"1.1" ~doc ~sdocs ~exits ~man in
-  Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench)
+  Cmd.v info Term.(const run $ system $ integrator $ grain_dt $ softness $ bench)
 
 let () = if not !Sys.interactive then exit (Cmd.eval cmd) else ()

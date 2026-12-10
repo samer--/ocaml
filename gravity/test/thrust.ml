@@ -29,7 +29,7 @@ let () =
   assert (close x (-2.0) && close y 0.0);
   (* thrust_vec: absolute ignores the frame, uses only the angle *)
   let s0 : unit Gravlib.Nbodysim.state = {
-    dt=0.; n_steps=0; spf_target=0.0; spf_actual=0.0;
+    dt=0.; pending=0.0; time_scale=1.0; spf_actual=0.0;
     kx=0.0; t_last=0.0; ds=(0.0, ()); stop=false; focus=None;
     show_help=false; selected=0; reference=0; thrust_angle=0.0;
     thrust_mode=Tangential; thrust_steps=0; thrust=None }
@@ -65,3 +65,13 @@ let () =
   assert (close (wrap (-1.5 *. Float.pi)) (0.5 *. Float.pi));
   assert (close (wrap (two_pi +. 0.25)) 0.25);
   assert (close (wrap (-.two_pi -. 0.25)) (-0.25));
+  (* plan_frame: adaptive steps with an exact covering step size *)
+  let pf = Gravlib.Nbodysim.plan_frame in
+  let n, d = pf 0.005 0.0005 in
+  assert (n = 10 && close d 0.0005 && close (float_of_int n *. d) 0.005);
+  let n, d = pf 0.001 0.0005 in
+  assert (n = 2 && close (float_of_int n *. d) 0.001);
+  let n, d = pf 0.0 0.0005 in
+  assert (n = 1 && d = 0.0);
+  let n, _ = pf 1.0 0.0005 in
+  assert (n > 1024 && n <= Gravlib.Nbodysim.max_steps)

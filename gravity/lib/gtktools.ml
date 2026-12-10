@@ -123,3 +123,15 @@ let animate_with_loop_max (ui: 's ui) =
     else ()
   and update () = ui.prepaint (); ui.paint (); check_pending ()
   in update ()
+
+(* Light-timer driver: render and queue a draw at a short fixed interval.
+   The simulation advances by the real elapsed time measured in the draw,
+   so this cadence only sets how often we sample and redraw; it does not
+   control the simulation speed. *)
+let animate_with_light_timer (ui: 's ui) =
+  let animate () =
+    if ui.should_stop () then begin ui.quit (); false end
+    else begin ui.prepaint (); true end
+  in
+  ignore (Glib.Timeout.add ~ms:4 ~callback:animate);
+  GMain.main ()
