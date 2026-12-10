@@ -128,7 +128,7 @@ let run (system, system_name) (integrator : (module INTEGRATOR)) fps0 softness b
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     let open Gtktools in
-    with_system setup_pixmap_backing animate_with_timeouts
+    with_system setup_pixmap_backing animate_with_loop
                 (Nbodysim.gtk_system (1.0 /. fps0) colours masses sys)
 
 let cmd =
