@@ -67,12 +67,12 @@ let systems = [sun_two_planets; sun_contra_planets; sun_planet_moons; binary_sun
 
 (* ---- Integrators ---- *)
 
-let integrators : (module INTEGRATOR) list =
-  [ (module HamiltonianRungeKutta)
-  ; (module HamiltonianVerlet)
-  ; (module Symplectic (Sym2))
-  ; (module Symplectic (Sym3))
-  ; (module Symplectic (Sym4))
+let integrators : ((module INTEGRATOR) * (string * string)) list =
+  [ (module HamiltonianRungeKutta), ("rk4",    "Runge-Kutta 4th order (not symplectic)")
+  ; (module HamiltonianVerlet),     ("verlet", "Hamiltonian Verlet (symplectic, 2nd order)")
+  ; (module Symplectic (Sym2)),     ("sym2",   "Symplectic 2nd order (Yoshida)")
+  ; (module Symplectic (Sym3)),     ("sym3",   "Symplectic 3rd order (Yoshida)")
+  ; (module Symplectic (Sym4)),     ("sym4",   "Symplectic 4th order (Yoshida)")
   ]
 
 (* ---- CLI argument definitions ---- *)
@@ -87,14 +87,6 @@ let system_choices =
   ; "three-body",         4, "Stable figure-8 three-body orbit"
   ]
 
-let integrator_choices =
-  [ "rk4",    0, "Runge-Kutta 4th order (not symplectic)"
-  ; "verlet", 1, "Hamiltonian Verlet (symplectic, 2nd order)"
-  ; "sym2",   2, "Symplectic 2nd order (Yoshida)"
-  ; "sym3",   3, "Symplectic 3rd order (Yoshida)"
-  ; "sym4",   4, "Symplectic 4th order (Yoshida)"
-  ]
-
 let system =
   let doc = "Predefined system to simulate." in
   let docv = "SYSTEM" in
@@ -104,8 +96,9 @@ let system =
 let integrator =
   let doc = "Numerical integration method." in
   let docv = "INTEGRATOR" in
-  let choices = Arg.enum (List.map (fun (n,i,_) -> (n,i)) integrator_choices) in
-  Arg.(value & opt choices 4 & info ["integrator"; "i"] ~doc ~docv)
+  let choices = Arg.enum (List.map (fun (m,(n,_)) -> (n,m)) integrators) in
+  let default = fst (List.nth integrators 4) in
+  Arg.(value & opt choices default & info ["integrator"; "i"] ~doc ~docv)
 
 let fps =
   let doc = "Initial frames per second." in
@@ -126,9 +119,9 @@ let bench =
 
 (* ---- Main ---- *)
 
-let run system_idx integrator_idx fps0 softness bench_iters =
+let run system_idx (integrator : (module INTEGRATOR)) fps0 softness bench_iters =
   let open Utils in
-  let module GravSim = Gravity.Sim2D (val (List.nth integrators integrator_idx)) in
+  let module GravSim = Gravity.Sim2D (val integrator) in
   let colours, bodies = unzip (List.nth systems system_idx) in
   let masses = List.map (fun (m,_,_) -> m) bodies in
   let sys = GravSim.system softness bodies in
