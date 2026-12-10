@@ -74,4 +74,9 @@ let () =
   let n, d = pf 0.0 0.0005 in
   assert (n = 1 && d = 0.0);
   let n, _ = pf 1.0 0.0005 in
-  assert (n > 1024 && n <= Gravlib.Nbodysim.max_steps)
+  assert (n > 1024 && n <= Gravlib.Nbodysim.max_steps);
+  (* negative totals: the count uses the magnitude, the covering step keeps the sign *)
+  let n, d = pf (-0.005) 0.0005 in
+  assert (n = 10 && close d (-0.0005) && close (float_of_int n *. d) (-0.005));
+  let n, d = pf (-0.001) 0.0005 in
+  assert (n = 2 && close (float_of_int n *. d) (-0.001))
