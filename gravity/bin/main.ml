@@ -2,7 +2,6 @@
    Run with --help for usage information.
 
    TODO
-   - attitude and thrust
    - load system spec from file
  *)
 
@@ -119,15 +118,13 @@ let run (system, system_name) (integrator : (module INTEGRATOR)) fps0 softness b
   | Some num_iter ->
     let open Core_bench in
     let energy_of_state, advance, s0 = sys in
-    let offline_run num_iter dt =
-      let advance' s =
-        ignore (energy_of_state (snd s));
-        iterate 16 (advance (dt /. 16.)) s
-      in
-      ignore (iterate num_iter advance' (0.0, s0))
+    let advance' = advance (1.0 /. (32.0 *. fps0)) in
+    let step s =
+      ignore (energy_of_state (snd s));
+      iterate 32 advance' s
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = offline_run num_iter (1.0 /. fps0) in
+    let run () = ignore (iterate num_iter step (0.0, s0)) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     let open Gtktools in
@@ -160,7 +157,7 @@ let cmd =
         `S Manpage.s_bugs;
         `P "Report bugs at https://github.com/samer--/ocaml/issues" ]
   in
-  let info = Cmd.info "gravity" ~version:"1.1" ~doc ~sdocs ~exits ~man in
+  let info = Cmd.info "gravity" ~version:"2.0" ~doc ~sdocs ~exits ~man in
   Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench)
 
 let () = if not !Sys.interactive then exit (Cmd.eval cmd) else ()

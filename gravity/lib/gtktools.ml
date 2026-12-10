@@ -76,36 +76,38 @@ let setup_pixmap_backing _connect draw_cr area _w sref =
       backing := Cairo.Image.create Cairo.Image.ARGB32 ~w:width ~h:height;
     true
   in
-
   let on_draw (ctx : Cairo.context) =
     Cairo.set_source_surface ctx !backing ~x:0. ~y:0.;
     Cairo.paint ctx;
     true
   in
-
   let paint_backing () =
     let cr = Cairo.create !backing in
     let w = float area#misc#allocated_width in
     let h = float area#misc#allocated_height in
     Cairo.set_source_rgb cr 0.0 0.0 0.0;
     Cairo.paint cr;
-    sref := draw_cr (w, h) cr !sref;
-    area#misc#queue_draw ()
+    sref := draw_cr (w, h) cr !sref
   in
-
   area#misc#set_double_buffered false;
   ignore (area#event#connect#configure ~callback:(configure ()));
   ignore (area#misc#connect#draw ~callback:on_draw);
   (paint_backing, fun () -> area#misc#queue_draw ())
 
 
+(* Timeout driven render loop: render and queue a draw at a short interval
+   determined by the frame period returned by the `ui`. Timing will drift.*)
 let animate_with_timeouts (ui: 's ui) =
   let animate () =
-    if ui.should_stop () then ui.quit ();
-    ui.prepaint (); ui.paint (); true
-  in ignore (Glib.Timeout.add ~ms:(int_of_float (1000.0 *. ui.frame_period ())) ~callback:animate);
+    if ui.should_stop () then (ui.quit (); false)
+    else (ui.prepaint (); ui.paint (); true)
+  in
+  let ms = int_of_float (1000.0 *. ui.frame_period ()) in
+  ignore (Glib.Timeout.add ~ms ~callback:animate);
   GMain.main ()
 
+(* Synchronous sleep-based timing loop. Will not drift.
+   Painting is still queued asynchronously however. *)
 let animate_with_loop (ui: 's ui) =
   let rec check_pending t =
     if not (Glib.Main.pending ()) then update t
@@ -115,11 +117,3 @@ let animate_with_loop (ui: 's ui) =
     ui.prepaint (); sleep_until t; ui.paint ();
     check_pending (t +. ui.frame_period ())
   in update (get_time ())
-
-let animate_with_loop_max (ui: 's ui) =
-  let rec check_pending () =
-    if not (Glib.Main.pending ()) then update ()
-    else if Glib.Main.iteration false && not (ui.should_stop ()) then check_pending ()
-    else ()
-  and update () = ui.prepaint (); ui.paint (); check_pending ()
-  in update ()
