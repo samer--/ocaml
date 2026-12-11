@@ -114,17 +114,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
 
-  let add_impulse k s qs ps =
+  let add_impulse k s (t, (qs, ps)) =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
-    List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
+    let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps in
+    (t, (qs, ps'))
   in
-  let apply_kick sign ({ds=(t, (qs,ps)); _} as s) =
-    {s with ds = (t, (qs, add_impulse sign s qs ps))}
-  in
-  let apply_thrust s sign dt (t, (qs, ps)) =
-    (t, (qs, add_impulse (sign *. dt) s qs ps))
-  in
+  let apply_kick k s = {s with ds = add_impulse k s s.ds} in
   let adjust_thrust delta s =
     {s with thrust_steps = Utils.clamp (-6) 6 (delta + s.thrust_steps)}
   in
@@ -236,14 +232,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
     (* plan this frame's integration: real elapsed times the time scale, capped *)
-    let elapsed = t_now -. st.t_last in
-    let total = st.pending +. elapsed *. st.kt in
+    let total = st.pending +. (t_now -. st.t_last) *. st.kt in
     let capped = Utils.clamp (~-.max_sim_delta) max_sim_delta total in
-    let n, dt' = plan_frame capped st.grain in
+    let n, dt = plan_frame capped st.grain in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f s, H:%8.5g, FPS:%4.0f(%.0f), KT:%.2f, N:%3d, DT:%6.3f ms, THRUST:%3d° %s MAG %d, THR:%s"
-                  t0 energy fps (1.0 /. st.spf_target) st.kt n (1000.0 *. dt')
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), KT:%.2f, N:%3d, N*DT:%4.1f ms, THRUST:%3d° %s MAG %d %s"
+                  t0 energy fps (1.0 /. st.spf_target) st.kt n (1000.0 *. float_of_int n *. dt)
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
@@ -254,10 +249,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let thruster sign = fun f ds -> f (apply_thrust st sign dt' ds) in
-      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt') in
-      { st with ds=iterate n advance' st.ds; pending=total -. capped; t_last=t_now; spf_actual} in
-
+      let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
+      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
+      { st with ds=iterate n advance' st.ds; pending=total -. capped; t_last=t_now; spf_actual}
+  in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
     | Some (_,_,_,hand) -> hand s
