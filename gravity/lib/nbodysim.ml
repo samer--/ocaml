@@ -237,24 +237,25 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let t_now = get_time () in
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
+    let n, dt = st.n_steps, st.dt in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f (%4.0f), N: %d N*DT: %f, THRUST:%3d° %s MAG %d, THR:%s"
-                  t0 energy fps (1.0 /. st.spf_target) st.n_steps (float_of_int st.n_steps *. st.dt)
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s"
+                  t0 energy fps (1.0 /. st.spf_target) n (1000.0 *. float_of_int n *. dt)
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
     Cairo.move_to cr 8. (height -. 8.);
-    Cairo.set_font_size cr 14.;
+    Cairo.set_font_size cr 13.;
     Cairo.show_text cr text;
     if st.show_help then begin
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let thruster sign = fun f ds -> f (add_impulse (sign *. st.dt) st ds) in
-      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance st.dt) in
-      { st with ds=iterate st.n_steps advance' st.ds; t_last=t_now; spf_actual} in
-
+      let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
+      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
+      { st with ds=iterate n advance' st.ds; t_last=t_now; spf_actual}
+  in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
     | Some (_,_,_,hand) -> hand s
