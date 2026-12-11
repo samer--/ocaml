@@ -114,17 +114,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
     a *. (Float.of_int n /. adjusted_n), int_of_float adjusted_n
   in
-  let add_impulse k s qs ps =
+  let add_impulse k s (t, (qs, ps)) =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
-    List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps
+    let ps' = List.mapi (fun i p -> if i = s.selected then p <+> dp else p) ps in
+    (t, (qs, ps'))
   in
-  let apply_kick sign ({ds=(t, (qs,ps)); _} as s) =
-    {s with ds = (t, (qs, add_impulse sign s qs ps))}
-  in
-  let apply_thrust s sign (t, (qs, ps)) =
-    (t, (qs, add_impulse (sign *. s.dt) s qs ps))
-  in
+  let apply_kick k s = {s with ds = add_impulse k s s.ds} in
   let adjust_thrust delta s =
     {s with thrust_steps = Utils.clamp (-6) 6 (delta + s.thrust_steps)}
   in
@@ -255,7 +251,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let thruster sign = fun f ds -> f (apply_thrust st sign ds) in
+      let thruster sign = fun f ds -> f (add_impulse (sign *. st.dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance st.dt) in
       { st with ds=iterate st.n_steps advance' st.ds; t_last=t_now; spf_actual} in
 
