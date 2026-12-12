@@ -5,3 +5,7 @@
 (test
  (name thrust)
  (libraries gravlib))
+
+(test
+ (name trails)
+ (libraries gravlib))

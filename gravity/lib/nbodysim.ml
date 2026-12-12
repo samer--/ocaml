@@ -36,6 +36,16 @@ let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
 let shift = 0x1_0000
 
+(* Motion trails: per body, the most recent positions, newest first. *)
+let max_trail_len = 256
+
+(* Add [point] to the newest-first [trail], dropping the oldest point when
+   the trail exceeds [max_len]. *)
+let push_trail max_len trail point =
+  let trail' = point :: trail in
+  if List.length trail' <= max_len then trail'
+  else List.rev (List.tl (List.rev trail'))
+
 let wrap_angle a =
   let y = Float.rem a two_pi in
   if y > Float.pi then y -. two_pi
