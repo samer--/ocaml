@@ -22,6 +22,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust_steps: int (* logarithmic impulse size *)
                 ; thrust: float option
                 ; trails: (float * float) list list (* per body, newest first *)
+                ; trail_on: bool (* whether trails are rendered *)
                 }
 
 type shape = Point of (float * float)
@@ -177,6 +178,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
          | Tangential -> Radial
          | Radial -> Absolute})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
+    ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trail_on = not s.trail_on})
     ; (Char.code 'q', "q",  "quit", fun s -> {s with stop=true})
     ]
   in
@@ -220,6 +222,28 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     Cairo.select_font_face cr "Menlo";
     in_world_coordinates (width/.2.) (height/.2.) st.kx origin cr
       (fun cr pixel ->
+        (* fading motion trails, oldest faintest, beneath the bodies *)
+        if st.trail_on then
+          List.iter2 (fun (r,g,b) trail ->
+            match List.rev trail with
+            | [] -> ()
+            | p :: rest ->
+              let nseg = float_of_int (List.length trail - 1) in
+              let draw_seg k prev p =
+                let (x0, y0) = prev and (x1, y1) = p in
+                Cairo.set_source_rgba cr r g b (0.15 +. 0.55 *. (float_of_int k /. nseg));
+                Cairo.move_to cr x0 y0;
+                Cairo.line_to cr x1 y1;
+                Cairo.stroke cr
+              in
+              let rec segments k prev = function
+                | [] -> ()
+                | p :: rest ->
+                  draw_seg k prev p;
+                  segments (k + 1) p rest
+              in
+              Cairo.set_line_width cr (0.6 *. pixel);
+              segments 0 p rest) colours st.trails;
         qs |> List.map (fun (x,y) -> Point (x,y))
         |> List.combine colours
         |> List.iter (fun (colour, shape) ->
@@ -251,9 +275,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let n, dt = st.n_steps, st.dt in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s"
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s, TRAILS:%s"
                   t0 energy fps (1.0 /. st.spf_target) n (1000.0 *. float_of_int n *. dt)
-                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
+                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
+                  (if st.trail_on then "on" else "off") in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
     Cairo.move_to cr 8. (height -. 8.);
@@ -287,7 +312,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None; trails = List.map (fun _ -> []) masses},
+    ; thrust_steps=0; thrust=None; trails = List.map (fun _ -> []) masses; trail_on=true},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
