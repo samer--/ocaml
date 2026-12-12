@@ -21,6 +21,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust_mode: thrust_mode
                 ; thrust_steps: int (* logarithmic impulse size *)
                 ; thrust: float option
+                ; trails: (float * float) list list (* per body, newest first *)
                 }
 
 type shape = Point of (float * float)
@@ -153,7 +154,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(~-.(s.dt))})
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
-    ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
+    ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0); trails = List.map (fun _ -> []) (fst s0)})
     ; (Char.code 's', "s",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
     ; (Char.code 'S', "S",  "select the next reference body", fun s -> {s with reference = next_body (List.length colours) s.reference})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
@@ -262,9 +263,12 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
+      let trails =
+        List.map2 (fun trail (x, y) -> push_trail max_trail_len trail (x, y)) st.trails qs
+      in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
-      { st with ds=iterate n advance' st.ds; t_last=t_now; spf_actual}
+      { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
   in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -283,7 +287,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None},
+    ; thrust_steps=0; thrust=None; trails = List.map (fun _ -> []) masses},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
