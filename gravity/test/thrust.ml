@@ -29,7 +29,7 @@ let () =
   assert (close x (-2.0) && close y 0.0);
   (* thrust_vec: absolute ignores the frame, uses only the angle *)
   let s0 : unit Gravlib.Nbodysim.state = {
-    dt=0.; n_steps=0; spf_target=0.0; spf_actual=0.0; rotate=false;
+    dt=0.; n_steps=0; spf_target=0.0; spf_actual=0.0; co_rotate=false;
     kx=0.0; t_last=0.0; ds=(0.0, ()); stop=false; focus=None;
     show_help=false; selected=0; reference=0; thrust_angle=0.0;
     thrust_mode=Tangential; thrust_steps=0; thrust=None; trails=[]; trail_on=true }
