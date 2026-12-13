@@ -21,6 +21,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust_mode: thrust_mode
                 ; thrust_steps: int (* logarithmic impulse size *)
                 ; thrust: float option
+                ; co_rotate: bool (* if true, rotate so thrust points up *)
                 ; trails: (float * float) list list (* per body, newest first *)
                 ; trail_on: bool (* whether trails are rendered *)
                 }
@@ -58,8 +59,10 @@ let rotate angle (vx, vy) =
   let c = cos angle and s = sin angle in
   (vx *. c -. vy *. s, vx *. s +. vy *. c)
 
+let norm v = sqrt (v <*> v)
+
 let normalize v =
-  let n = sqrt (v <*> v) in
+  let n = norm v in
   if n > 0.0 then (v </ n) else (0.0, 0.0)
 
 let rel_velocity masses ps sel ref =
@@ -81,10 +84,10 @@ let thrust_vec s masses qs ps =
   let vdir = match s.thrust_mode with
     | Absolute -> (0.0, 0.0)
     | Tangential -> rel_velocity masses ps s.selected s.reference
-    | Radial -> (List.nth qs s.selected) <-> (List.nth qs s.reference)
+    | Radial -> (List.nth qs s.reference) <-> (List.nth qs s.selected)
   in
   let (x, y) = normalize vdir in
-  (if x = 0.0 && y = 0.0 then (1.0, 0.0) else (x, y))
+  (if x = 0.0 && y = 0.0 then (0.0, 1.0) else (x, y))
   |> rotate s.thrust_angle
 
 let set_colour cr (r,g,b) = Cairo.set_source_rgb cr r g b
@@ -103,12 +106,13 @@ let segment cr (sx, sy) (dx, dy) =
   Cairo.move_to cr sx sy;
   Cairo.line_to cr (sx +. dx) (sy +. dy)
 
-let in_world_coordinates cx cy kx (ox,oy) cr f =
+let in_world_coordinates cx cy kx phi (ox,oy) cr f =
   Cairo.save cr;
   Cairo.translate cr cx cy;
   Cairo.scale cr kx (~-.kx);
+  Cairo.rotate cr phi;
   Cairo.translate cr (~-.ox) (~-.oy);
-  f cr (uncurry max (Cairo.device_to_user_distance cr 3.0 3.0));
+  f cr (norm (Cairo.device_to_user_distance cr 4.0 0.0));
   Cairo.restore cr
 
 
@@ -178,6 +182,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
          | Tangential -> Radial
          | Radial -> Absolute})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
+    ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trail_on = not s.trail_on})
     ; (Char.code 'q', "q",  "quit", fun s -> {s with stop=true})
     ]
@@ -219,8 +224,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       | None -> (0.0,0.0)
       | Some i -> List.nth qs i
     in
+    let (ux,uy) as uvec = thrust_vec st masses qs ps in
+    let u_phi = if st.co_rotate then atan2 ux uy else 0.0 in
     Cairo.select_font_face cr "Menlo";
-    in_world_coordinates (width/.2.) (height/.2.) st.kx origin cr
+    in_world_coordinates (width/.2.) (height/.2.) st.kx u_phi origin cr
       (fun cr pixel ->
         (* fading motion trails, oldest faintest, beneath the bodies *)
         if st.trail_on then
@@ -263,8 +270,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         circle cr (q_sel, 2.0 *. pixel);
         Cairo.stroke cr;
         (* thrust direction line from the selected body *)
-        let uvec = thrust_vec st masses qs ps
-        and len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
+        let len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
         segment cr q_sel ((pixel *. len) *> uvec);
         Cairo.stroke cr);
 
@@ -310,7 +316,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   in
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
-    ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
+    ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None; trails = List.map (fun _ -> []) masses; trail_on=true},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
