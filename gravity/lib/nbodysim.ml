@@ -21,6 +21,8 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust_mode: thrust_mode
                 ; thrust_steps: int (* logarithmic impulse size *)
                 ; thrust: float option
+                ; trails: (float * float) list list (* per body, newest first *)
+                ; trail_on: bool (* whether trails are rendered *)
                 }
 
 type shape = Point of (float * float)
@@ -35,6 +37,16 @@ let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
 let shift = 0x1_0000
+
+(* Motion trails: per body, the most recent positions, newest first. *)
+let max_trail_len = 256
+
+(* Add [point] to the newest-first [trail], dropping the oldest point when
+   the trail exceeds [max_len]. *)
+let push_trail max_len trail point =
+  let trail' = point :: trail in
+  if List.length trail' <= max_len then trail'
+  else List.rev (List.tl (List.rev trail'))
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
@@ -143,7 +155,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(~-.(s.dt))})
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
-    ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0)})
+    ; (Char.code 'i', "i",  "reset to initial positions and velocities", fun s -> {s with ds=(0.0,s0); trails = List.map (fun _ -> []) (fst s0)})
     ; (Char.code 's', "s",  "select the next body", fun s -> {s with selected = next_body (List.length colours) s.selected})
     ; (Char.code 'S', "S",  "select the next reference body", fun s -> {s with reference = next_body (List.length colours) s.reference})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
@@ -166,6 +178,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
          | Tangential -> Radial
          | Radial -> Absolute})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
+    ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trail_on = not s.trail_on})
     ; (Char.code 'q', "q",  "quit", fun s -> {s with stop=true})
     ]
   in
@@ -209,6 +222,28 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     Cairo.select_font_face cr "Menlo";
     in_world_coordinates (width/.2.) (height/.2.) st.kx origin cr
       (fun cr pixel ->
+        (* fading motion trails, oldest faintest, beneath the bodies *)
+        if st.trail_on then
+          List.iter2 (fun (r,g,b) trail ->
+            match List.rev trail with
+            | [] -> ()
+            | p :: rest ->
+              let nseg = float_of_int (List.length trail - 1) in
+              let draw_seg k prev p =
+                let (x0, y0) = prev and (x1, y1) = p in
+                Cairo.set_source_rgba cr r g b (0.15 +. 0.55 *. (float_of_int k /. nseg));
+                Cairo.move_to cr x0 y0;
+                Cairo.line_to cr x1 y1;
+                Cairo.stroke cr
+              in
+              let rec segments k prev = function
+                | [] -> ()
+                | p :: rest ->
+                  draw_seg k prev p;
+                  segments (k + 1) p rest
+              in
+              Cairo.set_line_width cr (0.6 *. pixel);
+              segments 0 p rest) colours st.trails;
         qs |> List.map (fun (x,y) -> Point (x,y))
         |> List.combine colours
         |> List.iter (fun (colour, shape) ->
@@ -240,9 +275,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let n, dt = st.n_steps, st.dt in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s"
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s, TRAILS:%s"
                   t0 energy fps (1.0 /. st.spf_target) n (1000.0 *. float_of_int n *. dt)
-                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state in
+                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
+                  (if st.trail_on then "on" else "off") in
 
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
     Cairo.move_to cr 8. (height -. 8.);
@@ -252,9 +288,12 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
+      let trails =
+        List.map2 (fun trail (x, y) -> push_trail max_trail_len trail (x, y)) st.trails qs
+      in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
-      { st with ds=iterate n advance' st.ds; t_last=t_now; spf_actual}
+      { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
   in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -273,7 +312,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None},
+    ; thrust_steps=0; thrust=None; trails = List.map (fun _ -> []) masses; trail_on=true},
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
