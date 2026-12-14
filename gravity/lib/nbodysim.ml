@@ -322,11 +322,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let trails =
-        Option.map
-          (Trails.add (List.map (screen_point cx cy st.kx u_phi origin) qs))
-          st.trails
-      in
+      let to_screen = screen_point cx cy st.kx u_phi origin in
+      let trails = Option.map (Trails.add (List.map to_screen qs)) st.trails in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
       { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
