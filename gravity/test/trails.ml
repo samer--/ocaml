@@ -35,4 +35,10 @@ let () =
   assert (cp [(1.0, 0.0); (2.0, 0.0); (3.0, 0.0)]
           = [((1.0, 0.0), (2.0, 0.0)); ((2.0, 0.0), (3.0, 0.0))]);
   assert (cp [(1.0, 0.0)] = []);
-  assert (cp [] = [])
+  assert (cp [] = []);
+  (* screen_point: the view mapping for after-image captures *)
+  let sp = Nbodysim.screen_point in
+  assert (sp 200.0 150.0 2.0 (5.0, 5.0) (5.0, 5.0) = (200.0, 150.0));
+  assert (sp 200.0 150.0 2.0 (5.0, 5.0) (7.0, 3.0) = (204.0, 154.0));
+  (* the y axis is reflected: screen y grows downward *)
+  assert (sp 0.0 0.0 1.0 (0.0, 0.0) (1.0, 1.0) = (1.0, -1.0))

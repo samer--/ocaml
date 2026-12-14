@@ -131,6 +131,13 @@ let in_world_coordinates cx cy kx phi (ox,oy) cr f =
   f cr (norm (Cairo.device_to_user_distance cr 3.0 0.0));
   Cairo.restore cr
 
+(* The pixel position of world point (x,y) under the view mapping used by
+   in_world_coordinates: centred at (cx,cy), zoom kx with the y axis
+   reflected, origin (ox,oy). Capturing trails in this space makes them
+   after-images of the view rather than paths laid down in the world. *)
+let screen_point cx cy kx (ox,oy) (x,y) =
+  (cx +. kx *. (x -. ox), cy -. kx *. (y -. oy))
+
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
