@@ -18,4 +18,21 @@ let () =
   let t = List.fold_left (fun t i -> push 2 (float_of_int i, 0.0) t) [] [0; 1] in
   assert (t = [(1.0, 0.0); (0.0, 0.0)]);
   (* zero capacity keeps nothing *)
-  assert (push 0 (1.0, 0.0) [] = [])
+  assert (push 0 (1.0, 0.0) [] = []);
+  (* Trails.empty: one empty trail per body *)
+  assert (Nbodysim.Trails.empty 3 = [[]; []; []]);
+  (* Trails.add: zips the given points into the per-body trails *)
+  let trails = Nbodysim.Trails.add [(1.0, 0.0); (0.0, 1.0)] (Nbodysim.Trails.empty 2) in
+  assert (trails = [[(1.0, 0.0)]; [(0.0, 1.0)]]);
+  (* Trails.add caps each trail at the module maximum length *)
+  let long =
+    List.fold_left (fun tr _ -> Nbodysim.Trails.add [(1.0, 0.0)] tr)
+      (Nbodysim.Trails.empty 1) (List.init 481 Fun.id)
+  in
+  assert (List.length (List.hd long) = Nbodysim.Trails.max_len);
+  (* Utils.cons_pairs: consecutive overlapping pairs *)
+  let cp = Gravlib.Utils.cons_pairs in
+  assert (cp [(1.0, 0.0); (2.0, 0.0); (3.0, 0.0)]
+          = [((1.0, 0.0), (2.0, 0.0)); ((2.0, 0.0), (3.0, 0.0))]);
+  assert (cp [(1.0, 0.0)] = []);
+  assert (cp [] = [])
