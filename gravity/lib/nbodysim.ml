@@ -249,10 +249,16 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let last_view = ref None in
   let draw (width,height) cr st =
-    (* a new zoom, refocus or resize makes the old screen-space trails
-       stale, so start them over, like the reset key *)
+    (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
+       control, makes the old screen-space trails stale, so start them
+       over, like the reset key *)
     let st =
-      let view = (st.kx, st.focus, width, height) in
+      let view =
+        (st.kx, st.focus, width, height, st.co_rotate,
+         (if st.co_rotate
+          then Some (st.thrust_mode, st.thrust_angle, st.selected, st.reference)
+          else None))
+      in
       match !last_view with
       | Some v when v = view -> st
       | _ ->
