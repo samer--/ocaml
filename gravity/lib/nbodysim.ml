@@ -122,23 +122,24 @@ let trails cr n colour points =
       Cairo.line_to cr x1 y1;
       Cairo.stroke cr)
 
-let in_world_coordinates cx cy kx phi (ox,oy) cr f =
+let in_zoomed_view cr cx cy kx f =
   Cairo.save cr;
   Cairo.translate cr cx cy;
   Cairo.scale cr kx (~-.kx);
-  Cairo.rotate cr phi;
-  Cairo.translate cr (~-.ox) (~-.oy);
   f cr (norm (Cairo.device_to_user_distance cr 3.0 0.0));
   Cairo.restore cr
 
-(* The pixel position of world point (x,y) under the view mapping used by
-   in_world_coordinates: centred at (cx,cy), zoom kx with the y axis
-   reflected, and rotation phi about the origin (ox,oy). Capturing trails
-   in this space makes them after-images of the view rather than paths
-   laid down in the world. *)
-let screen_point cx cy kx phi o p =
-  let x, y = kx *> rotate phi (p <-> o) in
-  (cx +. x, cy -. y)
+let in_relative_frame cr phi (ox,oy) f =
+  Cairo.save cr;
+  Cairo.rotate cr phi;
+  Cairo.translate cr (~-.ox) (~-.oy);
+  f cr;
+  Cairo.restore cr
+
+(* Position of world point p in view reference frame with position
+   o and rotation phi. Capturing trails in this space can show orbits
+   and trajectories in interesting ways. *)
+let screen_point phi o p = rotate phi (p <-> o)
 
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
@@ -246,14 +247,14 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
-  let last_view = ref (0.0, None, 0.0, 0.0, false, None) in
+  let last_view = ref (None, false, None) in
   let draw (width,height) cr st =
     (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
        control, makes the old screen-space trails stale, so start them
        over, like the reset key *)
     let st =
       let view =
-        (st.kx, st.focus, width, height, st.co_rotate,
+        (st.focus, st.co_rotate,
          (if st.co_rotate
           then Some (st.thrust_mode, st.thrust_angle, st.selected, st.reference)
           else None))
@@ -270,13 +271,14 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let cx, cy = width /. 2., height /. 2. in
     let (ux,uy) as uvec = thrust_vec st masses qs ps in
     let u_phi = if st.co_rotate then atan2 ux uy else 0.0 in
-    (* after-image trails: previous on-screen body positions, drawn in the
-       device space they were captured in, so they follow the view *)
-    Cairo.set_line_width cr 1.5;
-    Option.iter (Trails.iter2 (trails cr) colours) st.trails;
-    Cairo.select_font_face cr "Menlo";
-    in_world_coordinates cx cy st.kx u_phi origin cr
-      (fun cr pixel ->
+
+    in_zoomed_view cr cx cy st.kx (fun cr pixel ->
+      (* after-image trails: previous body positions, drawn in the
+         reference frame they were captured in *)
+      Cairo.set_line_width cr (0.5 *. pixel);
+      Option.iter (Trails.iter2 (trails cr) colours) st.trails;
+
+      in_relative_frame cr u_phi origin (fun cr ->
         (* bodies *)
         List.iter2 (fun colour pt ->
           set_rgb cr colour;
@@ -299,8 +301,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         (* thrust direction line from the selected body *)
         let len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
         segment cr q_sel ((pixel *. len) *> uvec);
-        Cairo.stroke cr);
+        Cairo.stroke cr));
 
+    (* Status bar *)
+    Cairo.select_font_face cr "Menlo";
     let energy = energy_of_state s0 in
     let t_now = get_time () in
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
@@ -320,7 +324,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let to_screen = screen_point cx cy st.kx u_phi origin in
+      let to_screen = screen_point u_phi origin in
       let trails = Option.map (Trails.add (List.map to_screen qs)) st.trails in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
