@@ -46,6 +46,9 @@ let push_trail max_len point trail =
 
 let empty_trails n : trails = List.init n (fun _ -> [])
 let add_to_trails : t list -> trails -> trails = List.map2 (push_trail max_trail_len)
+let iter2_trails f : 'a list -> trails -> unit =
+  List.iter2 (fun x points -> f (List.length points) x points)
+
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
@@ -106,10 +109,10 @@ let segment cr (sx, sy) (dx, dy) =
   Cairo.move_to cr sx sy;
   Cairo.line_to cr (sx +. dx) (sy +. dy)
 
-let trails cr colour points =
-  let k_alpha = 0.65 /. float_of_int (List.length points) in
+let trails cr n colour points =
+  let k_alpha = 0.65 /. float_of_int n in
   Utils.cons_pairs points
-  |> List.iteri (fun i ((x0,y0),(x1,y1)) ->
+  |> List.iteri (fun i ((x0,y0), (x1,y1)) ->
       set_rgba cr colour (0.75 -. k_alpha *. float_of_int i);
       Cairo.move_to cr x0 y0;
       Cairo.line_to cr x1 y1;
@@ -243,7 +246,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       (fun cr pixel ->
         (* fading motion trails, oldest faintest, beneath the bodies *)
         Cairo.set_line_width cr (0.6 *. pixel);
-        Option.iter (List.iter2 (trails cr) colours) st.trails;
+        Option.iter (iter2_trails (trails cr) colours) st.trails;
 
         (* bodies *)
         List.iter2 (fun colour pt ->
