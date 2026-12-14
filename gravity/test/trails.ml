@@ -1,7 +1,7 @@
 open Gravlib
 
 let () =
-  let push = Nbodysim.push_trail in
+  let push = Nbodysim.Trails.push in
   (* newest-first ordering *)
   let t = push 4 (1.0, 0.0) [] in
   assert (t = [(1.0, 0.0)]);

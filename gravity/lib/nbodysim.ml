@@ -3,8 +3,26 @@ open Algebra.VectorOps (Algebra.Float2D)
 
 exception IgnoredKey
 
+module Trails = struct
+  type point = Algebra.Float2D.t
+  type t = point list list (* per body, newest first *)
+
+  let max_len = 480 (* for motion trails *)
+
+  (* Add [point] to the newest-first [trail], dropping the oldest point when
+     the trail exceeds [max_len]. *)
+  let push max_len point trail =
+    let trail' = point :: trail in
+    if List.length trail' <= max_len then trail'
+    else List.rev (List.tl (List.rev trail'))
+
+  let empty n : t = List.init n (fun _ -> [])
+  let add : point list -> t -> t = List.map2 (push max_len)
+  let iter2 (f : int -> 'a -> point list -> unit) : 'a list -> t -> unit =
+    List.iter2 (fun x points -> f (List.length points) x points)
+end
+
 type thrust_mode = Absolute | Tangential | Radial
-type trails = t list list (* per body, newest first *)
 
 type 's state = { kx: float (* spatial zoom factor *)
                 ; dt: float (* simulated time delta per step *)
@@ -23,7 +41,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust_steps: int (* logarithmic impulse size *)
                 ; thrust: float option
                 ; co_rotate: bool (* if true, rotate so thrust points up *)
-                ; trails: trails option
+                ; trails: Trails.t option
                 }
 
 let mode_string = function
@@ -35,20 +53,6 @@ let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
 let shift = 0x1_0000
-let max_trail_len = 480 (* for motion trails *)
-
-(* Add [point] to the newest-first [trail], dropping the oldest point when
-   the trail exceeds [max_len]. *)
-let push_trail max_len point trail =
-  let trail' = point :: trail in
-  if List.length trail' <= max_len then trail'
-  else List.rev (List.tl (List.rev trail'))
-
-let empty_trails n : trails = List.init n (fun _ -> [])
-let add_to_trails : t list -> trails -> trails = List.map2 (push_trail max_trail_len)
-let iter2_trails f : 'a list -> trails -> unit =
-  List.iter2 (fun x points -> f (List.length points) x points)
-
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
@@ -131,7 +135,7 @@ let in_world_coordinates cx cy kx phi (ox,oy) cr f =
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
-  let empty_trails = empty_trails (List.length masses) in
+  let empty_trails = Trails.empty (List.length masses) in
   let toggle_trails = function | None -> Some empty_trails | Some _ -> None in
 
 
@@ -246,7 +250,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       (fun cr pixel ->
         (* fading motion trails, oldest faintest, beneath the bodies *)
         Cairo.set_line_width cr (0.6 *. pixel);
-        Option.iter (iter2_trails (trails cr) colours) st.trails;
+        Option.iter (Trails.iter2 (trails cr) colours) st.trails;
 
         (* bodies *)
         List.iter2 (fun colour pt ->
@@ -291,7 +295,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let trails = Option.map (add_to_trails qs) st.trails in
+      let trails = Option.map (Trails.add qs) st.trails in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
       { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
