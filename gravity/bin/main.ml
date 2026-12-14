@@ -3,6 +3,7 @@
 
    TODO
    - load system spec from file
+   - click to select body
  *)
 
 open Gravlib

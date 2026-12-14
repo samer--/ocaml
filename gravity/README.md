@@ -46,7 +46,7 @@ transitions to a quadratic energy well. For example
 ./gravity --system sun-planet-moons --softness=0.02
 ```
 will run a system with one sun, one planet, and two satellites of the planet.
-You can press 'q' to exit.  You can use 's' to select different bodies, and the
+You can press 'Q' to exit.  You can use 's' to select different bodies, and the
 arrow keys to control and apply thrust to the selected body.
 There are many other keyboard commands, which you can see by pressing 'h'. 
 

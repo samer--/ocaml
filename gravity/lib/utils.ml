@@ -11,6 +11,10 @@ let rec pairs = function
 		| [] -> []
 		| x::xs -> (List.map (pair x) xs) @ pairs xs
 
+let rec cons_pairs = function
+  | x :: ((y :: _) as t) -> (x,y) :: cons_pairs t
+  | _ -> []
+
 let apply_to x f = f x
 let rec rep n a = if n=0 then [] else a::rep (n-1) a
 let rec iota n = if n=0 then [] else iota (n-1) @ [n]
