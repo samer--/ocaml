@@ -247,7 +247,18 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
+  let last_view = ref None in
   let draw (width,height) cr st =
+    (* a new zoom, refocus or resize makes the old screen-space trails
+       stale, so start them over, like the reset key *)
+    let st =
+      let view = (st.kx, st.focus, width, height) in
+      match !last_view with
+      | Some v when v = view -> st
+      | _ ->
+        last_view := Some view;
+        { st with trails = Option.map (fun _ -> empty_trails) st.trails }
+    in
     let t0, ((qs, ps) as s0) = st.ds in
     let origin = match st.focus with
       | None -> (0.0,0.0)
