@@ -63,3 +63,11 @@ The available systems are:
 You might be able to get this working from an interactive top level, eg `ocaml`
 or `utop`. I've included my `.ocamlinit` file to give you a hint as to how to
 set it up, but you will have to edit it.
+
+## To do
+
+   - load system spec from file
+   - click to choose selected body or reference body
+   - more integrators: Yoshida 6? etc?
+   - adaptive step size for Runge-Kutta
+   - adaptive step size for symplectic integrators (research needed)
