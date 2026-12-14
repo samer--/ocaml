@@ -195,6 +195,11 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
     ; (Char.code 'C', "C",  "centre view on reference body", fun s -> {s with focus = Some s.reference})
+    ; (Char.code 'x', "x",  "cycle thrust direction mode",
+       fun s -> {s with thrust_mode = match s.thrust_mode with
+         | Absolute -> Tangential
+         | Tangential -> Radial
+         | Radial -> Absolute})
     ; (GdkKeysyms._Left, "←",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
     ; (GdkKeysyms._Right, "→", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "↑", "apply a forward thrust kick", apply_kick 1.0)
@@ -206,11 +211,6 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
     ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
     ; (Char.code '\\',"\\", "reset thrust angle to 90°", fun s -> {s with thrust_angle = Float.pi /. 2.})
-    ; (Char.code 'x', "x",  "cycle thrust direction mode",
-       fun s -> {s with thrust_mode = match s.thrust_mode with
-         | Absolute -> Tangential
-         | Tangential -> Radial
-         | Radial -> Absolute})
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
