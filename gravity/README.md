@@ -71,3 +71,5 @@ set it up, but you will have to edit it.
    - more integrators: Yoshida 6? etc?
    - adaptive step size for Runge-Kutta
    - adaptive step size for symplectic integrators (research needed)
+   - Use O(1) data structure for trails buffer
+   - Store after-image trails in intermediate reference frame, before zoom factor and viewport centring
