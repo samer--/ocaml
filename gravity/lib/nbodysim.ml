@@ -246,7 +246,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
-  let last_view = ref None in
+  let last_view = ref (0.0, None, 0.0, 0.0, false, None) in
   let draw (width,height) cr st =
     (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
        control, makes the old screen-space trails stale, so start them
@@ -258,11 +258,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
           then Some (st.thrust_mode, st.thrust_angle, st.selected, st.reference)
           else None))
       in
-      match !last_view with
-      | Some v when v = view -> st
-      | _ ->
-        last_view := Some view;
-        { st with trails = Option.map (fun _ -> empty_trails) st.trails }
+      if !last_view = view then st else
+        (last_view := view;
+         { st with trails = Option.map (fun _ -> empty_trails) st.trails })
     in
     let t0, ((qs, ps) as s0) = st.ds in
     let origin = match st.focus with
