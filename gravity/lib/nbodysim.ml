@@ -133,10 +133,13 @@ let in_world_coordinates cx cy kx phi (ox,oy) cr f =
 
 (* The pixel position of world point (x,y) under the view mapping used by
    in_world_coordinates: centred at (cx,cy), zoom kx with the y axis
-   reflected, origin (ox,oy). Capturing trails in this space makes them
-   after-images of the view rather than paths laid down in the world. *)
-let screen_point cx cy kx (ox,oy) (x,y) =
-  (cx +. kx *. (x -. ox), cy -. kx *. (y -. oy))
+   reflected, and rotation phi about the origin (ox,oy). Capturing trails
+   in this space makes them after-images of the view rather than paths
+   laid down in the world. *)
+let screen_point cx cy kx phi (ox,oy) (x,y) =
+  let dx = x -. ox and dy = y -. oy in
+  let c = cos phi and s = sin phi in
+  (cx +. kx *. (dx *. c -. dy *. s), cy -. kx *. (dx *. s +. dy *. c))
 
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
@@ -304,7 +307,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       { st with t_last=t_now; spf_actual }
     end else
       let trails =
-        Option.map (Trails.add (List.map (screen_point cx cy st.kx origin) qs)) st.trails
+        Option.map
+          (Trails.add (List.map (screen_point cx cy st.kx u_phi origin) qs))
+          st.trails
       in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
