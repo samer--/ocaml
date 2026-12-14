@@ -136,10 +136,9 @@ let in_world_coordinates cx cy kx phi (ox,oy) cr f =
    reflected, and rotation phi about the origin (ox,oy). Capturing trails
    in this space makes them after-images of the view rather than paths
    laid down in the world. *)
-let screen_point cx cy kx phi (ox,oy) (x,y) =
-  let dx = x -. ox and dy = y -. oy in
-  let c = cos phi and s = sin phi in
-  (cx +. kx *. (dx *. c -. dy *. s), cy -. kx *. (dx *. s +. dy *. c))
+let screen_point cx cy kx phi o p =
+  let x, y = kx *> rotate phi (p <-> o) in
+  (cx +. x, cy -. y)
 
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
