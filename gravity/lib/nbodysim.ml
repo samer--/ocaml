@@ -250,15 +250,16 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       | None -> (0.0,0.0)
       | Some i -> List.nth qs i
     in
+    let cx, cy = width /. 2., height /. 2. in
     let (ux,uy) as uvec = thrust_vec st masses qs ps in
     let u_phi = if st.co_rotate then atan2 ux uy else 0.0 in
+    (* after-image trails: previous on-screen body positions, drawn in the
+       device space they were captured in, so they follow the view *)
+    Cairo.set_line_width cr 1.5;
+    Option.iter (Trails.iter2 (trails cr) colours) st.trails;
     Cairo.select_font_face cr "Menlo";
-    in_world_coordinates (width/.2.) (height/.2.) st.kx u_phi origin cr
+    in_world_coordinates cx cy st.kx u_phi origin cr
       (fun cr pixel ->
-        (* fading motion trails, oldest faintest, beneath the bodies *)
-        Cairo.set_line_width cr (0.6 *. pixel);
-        Option.iter (Trails.iter2 (trails cr) colours) st.trails;
-
         (* bodies *)
         List.iter2 (fun colour pt ->
           set_rgb cr colour;
@@ -302,7 +303,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let trails = Option.map (Trails.add qs) st.trails in
+      let trails =
+        Option.map (Trails.add (List.map (screen_point cx cy st.kx origin) qs)) st.trails
+      in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
       { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
