@@ -144,18 +144,8 @@ let in_relative_frame cr phi (ox,oy) f =
    and trajectories in interesting ways. *)
 let relative_point phi o p = rotate phi (p <-> o)
 
-(* The on-screen device point of world point p under the view mapping used
-   by in_zoomed_view and in_relative_frame (centre cx, cy; zoom kx with
-   the y axis reflected; rotation phi about the origin o), and its inverse. *)
-let device_point cx cy kx phi o p =
-  let x, y = relative_point phi o p in
-  (cx +. kx *. x, cy -. kx *. y)
-
 let world_point cx cy kx phi o (sx, sy) =
-  let rx = (sx -. cx) /. kx and ry = (cy -. sy) /. kx in
-  let vx, vy = rotate (~-.phi) (rx, ry) in
-  let ox, oy = o in
-  (ox +. vx, oy +. vy)
+  o <+> rotate (~-.phi) ((sx -. cx, cy -. sy) </ kx)
 
 (* picking: the body whose on-screen position is nearest to (sx, sy),
    if within [pick_radius] device pixels *)
@@ -276,24 +266,22 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     Cairo.show_text cr title;
 
     (* two columns of (key, description) lines *)
+    Cairo.set_font_size cr 13.;
+    set_rgb cr (1.0, 1.0, 1.0);
+    let line_h = 22. and x0 = 30. and y0 = 110. in
+    let y_of_line l = y0 +. line_h *. float_of_int l in
     let n_left = (List.length bindings + 1) / 2 in
     let left, right = Utils.split_at n_left bindings in
-    let line_h = 22. and x0 = 30. and y0 = 110. in
     let col_width = (width -. x0 *. 2.) /. 2. in
     let draw_col entries x =
       List.iteri (fun i (_, label, desc, _) ->
-        Cairo.set_source_rgb cr 1.0 1.0 1.0;
-        Cairo.set_font_size cr 13.;
-        Cairo.move_to cr x (y0 +. float_of_int i *. line_h);
+        Cairo.move_to cr x (y_of_line i);
         Cairo.show_text cr (label ^ "  " ^ desc)) entries
     in
     draw_col left x0;
     draw_col right (x0 +. col_width);
     (* mouse hints under the key list *)
-    let y = y0 +. float_of_int (max (List.length left) (List.length right)) *. line_h +. 30. in
-    Cairo.set_source_rgb cr 1.0 1.0 1.0;
-    Cairo.set_font_size cr 13.;
-    Cairo.move_to cr x0 y;
+    Cairo.move_to cr x0 (30. +. y_of_line n_left);
     Cairo.show_text cr "Click a body to select it; shift-click to set the reference body."
   in
 

@@ -7,8 +7,15 @@ open Gravlib
 let close a b = abs_float (a -. b) < 1e-9
 let close_pt p q = close (fst p) (fst q) && close (snd p) (snd q)
 
+(* The on-screen device point of world point p under the view mapping used
+   by in_zoomed_view and in_relative_frame (centre cx, cy; zoom kx with
+   the y axis reflected; rotation phi about the origin o), and its inverse. *)
+let device_point cx cy kx phi o p =
+  let x, y = Nbodysim.relative_point phi o p in
+  (cx +. kx *. x, cy -. kx *. y)
+
 let () =
-  let dp = Nbodysim.device_point and wp = Nbodysim.world_point in
+  let dp = device_point and wp = Nbodysim.world_point in
   let phi, o = 0.7, (1.5, -2.0) in
   (* device_point and world_point are exact inverses under the same view *)
   List.iter
