@@ -43,7 +43,7 @@ which removes the singularity at the bottom of the gravitational potential well 
 instead of diverging towards minus infinity as the distance goes to zero, the potential
 transitions to a quadratic energy well. For example
 ```
-./gravity --system sun-planet-moons --softness=0.02
+./gravity --system sun-planet-moons --softness=0.005
 ```
 will run a system with one sun, one planet, and two satellites of the planet.
 You can press 'Q' to exit.  You can use 's' to select different bodies, and the
@@ -68,7 +68,6 @@ set it up, but you will have to edit it.
 
    - load system spec from file
    - click to choose selected body or reference body
-   - more integrators: Yoshida 6? etc?
    - adaptive step size for Runge-Kutta
    - adaptive step size for symplectic integrators (research needed)
    - Use O(1) data structure for trails buffer
