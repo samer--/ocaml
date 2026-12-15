@@ -79,6 +79,28 @@ module Sym4 = struct
                  ([0.; 1.     ;    -. r; 1.] |> divl (2. -. r))
 end
 
+module Sym6 = struct
+  (* Yoshida, H. (1990). Construction of higher order symplectic
+     integrators, Phys. Lett. A 150, 262. Sixth order, seven leapfrog
+     stages with the symmetric weights below. *)
+  let coeffs =
+    let wsz =
+      [ 0.7845136104775572638194976338663488541694
+      ; 0.2355732133593581336867938195797906189093
+      ; -1.177679984178871006946415680563694156856
+      ; 1.315186320683911218884249728988910089441
+      ; -1.177679984178871006946415680563694156856
+      ; 0.2355732133593581336867938195797906189093
+      ; 0.7845136104775572638194976338663488541694
+      ; 0.0 (* NB trailing zero to simplify below *)
+      ]
+    in
+    (* each stage of weight w is kick w/2, drift w, kick w/2; adjacent
+       half-kicks merge into (wi + wi+1) / 2. *)
+    let mean (a, b) = (a +. b) /. 2.0 in
+    List.(0.0 :: wsz |> Utils.cons_pairs |> map mean |> combine wsz)
+end
+
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   module V = V
   open VectorOps (V)
