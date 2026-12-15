@@ -13,3 +13,7 @@
 (test
  (name symplectic)
  (libraries gravlib))
+
+(test
+ (name pick)
+ (libraries gravlib))

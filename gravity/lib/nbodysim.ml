@@ -143,6 +143,40 @@ let in_relative_frame cr phi (ox,oy) f =
    and trajectories in interesting ways. *)
 let relative_point phi o p = rotate phi (p <-> o)
 
+(* The on-screen device point of world point p under the view mapping used
+   by in_zoomed_view and in_relative_frame (centre cx, cy; zoom kx with
+   the y axis reflected; rotation phi about the origin o), and its inverse. *)
+let device_point cx cy kx phi o p =
+  let x, y = relative_point phi o p in
+  (cx +. kx *. x, cy -. kx *. y)
+
+let world_point cx cy kx phi o (sx, sy) =
+  let rx = (sx -. cx) /. kx and ry = (cy -. sy) /. kx in
+  let vx, vy = rotate (~-.phi) (rx, ry) in
+  let ox, oy = o in
+  (ox +. vx, oy +. vy)
+
+(* picking: the body whose on-screen position is nearest to (sx, sy),
+   if within [pick_radius] device pixels *)
+let pick_radius = 15.0
+
+let pick_body cx cy kx phi o qs (sx, sy) =
+  let x0, y0 = world_point cx cy kx phi o (sx, sy) in
+  let r = pick_radius /. kx in
+  let r2 = r *. r in
+  let sq x = x *. x in
+  let d2 (x, y) = sq (x -. x0) +. sq (y -. y0) in
+  match List.mapi (fun i p -> (i, p)) qs with
+  | [] -> None
+  | (i0, p0) :: rest ->
+    let i, d =
+      List.fold_left (fun (i, d) (j, p) ->
+          let d' = d2 p in
+          if d' < d then (j, d') else (i, d))
+        (i0, d2 p0) rest
+    in
+    if d <= r2 then Some i else None
+
 let view_spec s =
   some_if s.relative_trails
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
