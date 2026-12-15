@@ -95,13 +95,15 @@ module Sym6 = struct
       ]
     in
     (* each stage of weight w is kick w/2, drift w, kick w/2; adjacent
-       half-kicks merge into (wi + wi+1) / 2 *)
-    let rec go acc prev = function
-      | [] -> List.rev ((0.0, 0.5 *. prev) :: acc)
-      | w :: rest ->
-        let d = if prev = 0.0 then 0.5 *. w else 0.5 *. (prev +. w) in
-        go ((w, d) :: acc) w rest
-    in go [] 0.0 ws
+       half-kicks merge into (wi + wi+1) / 2. The trailing kick takes the
+       last weight, equal to the first since a symmetric method has a
+       palindromic weight list. *)
+    let wN = List.hd (List.rev ws) in
+    let kicks =
+      (0.5 *. List.hd ws)
+      :: List.map (fun (a, b) -> (a +. b) /. 2.0) (Utils.cons_pairs ws)
+    in
+    List.combine ws kicks @ [0.0, 0.5 *. wN]
 end
 
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
