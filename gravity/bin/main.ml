@@ -72,6 +72,7 @@ let integrators : ((module INTEGRATOR) * (string * string)) list =
   ; (module Symplectic (Sym2)),     ("sym2",   "Symplectic 2nd order (Yoshida)")
   ; (module Symplectic (Sym3)),     ("sym3",   "Symplectic 3rd order (Yoshida)")
   ; (module Symplectic (Sym4)),     ("sym4",   "Symplectic 4th order (Yoshida)")
+  ; (module Symplectic (Sym6)),     ("sym6",   "Symplectic 6th order (Yoshida)")
   ]
 
 (* ---- CLI argument definitions ---- *)

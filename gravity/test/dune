@@ -9,3 +9,7 @@
 (test
  (name trails)
  (libraries gravlib))
+
+(test
+ (name symplectic)
+ (libraries gravlib))
