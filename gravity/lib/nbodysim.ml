@@ -147,6 +147,19 @@ let relative_point phi o p = rotate phi (p <-> o)
 let world_point cx cy kx phi o (sx, sy) =
   o <+> rotate (~-.phi) ((sx -. cx, cy -. sy) </ kx)
 
+(* The point the view is centred on: the focused body, or the world
+   origin when nothing is focused. Shared by the renderer and the
+   mouse picker. *)
+let focus_point focus qs =
+  match focus with
+  | None -> (0.0, 0.0)
+  | Some i -> List.nth qs i
+
+(* The co-rotation angle of the view: the world angle of the thrust
+   direction vector, or zero when not co-rotating. *)
+let view_angle co_rotate (ux, uy) =
+  if co_rotate then atan2 ux uy else 0.0
+
 (* picking: the body whose on-screen position is nearest to (sx, sy),
    if within [pick_radius] device pixels *)
 let pick_radius = 15.0
@@ -288,13 +301,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let draw (width,height) cr st =
     let st = { st with size = width, height } in
     let t0, ((qs, ps) as s0) = st.ds in
-    let origin = match st.focus with
-      | None -> (0.0,0.0)
-      | Some i -> List.nth qs i
-    in
+    let origin = focus_point st.focus qs in
     let cx, cy = width /. 2., height /. 2. in
-    let (ux,uy) as uvec = thrust_vec st masses qs ps in
-    let u_phi = if st.co_rotate then atan2 ux uy else 0.0 in
+    let uvec = thrust_vec st masses qs ps in
+    let u_phi = view_angle st.co_rotate uvec in
     let draw_trails cr = Option.iter (Trails.iter2 (trails cr) colours) st.trails in
 
     in_zoomed_view cr cx cy st.kx (fun cr pixel ->
@@ -379,14 +389,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       if w <= 0.0 || h <= 0.0 then (s, true)
       else
         let _, (qs, ps) = s.ds in
-        let origin = match s.focus with
-          | None -> (0.0,0.0)
-          | Some i -> List.nth qs i
-        in
-        let uphi = if s.co_rotate then
-          let ux, uy = thrust_vec s masses qs ps in atan2 ux uy
-        else 0.0
-        in
+        let origin = focus_point s.focus qs in
+        let uphi = view_angle s.co_rotate (thrust_vec s masses qs ps) in
         match pick_body (w/.2.) (h/.2.) s.kx uphi origin qs (x ev, y ev) with
         | Some i ->
           (* shift is the lowest modifier bit; primary click selects the
@@ -406,5 +410,4 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; Gtktools.link (fun cs -> cs#button_press) button_press ])
   (* end of state_machine *)
 
-let stop sref = (!sref).stop
 let gtk_system spf colours masses def = state_machine def masses colours spf (get_time ()  +. 0.5)
