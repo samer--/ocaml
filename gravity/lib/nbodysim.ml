@@ -143,14 +143,20 @@ let in_relative_frame cr phi (ox,oy) f =
    and trajectories in interesting ways. *)
 let relative_point phi o p = rotate phi (p <-> o)
 
+let view_spec s =
+  some_if s.relative_trails
+    (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
+
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
   let empty_trails = Trails.empty (List.length masses) in
   let toggle_trails = function | None -> Some empty_trails | Some _ -> None in
-
-
+  let maybe_reset_trails s s' =
+    if view_spec s = view_spec s' then s'
+    else { s' with trails = Option.map (fun _ -> empty_trails) s.trails }
+  in
   let adjust factor a n =
     (* multiply n by approx factor, keeping n an integer and a/n constant *)
     let adjusted_n = Float.(max 1.0 (round (factor *. (of_int n)))) in
@@ -250,20 +256,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
-  let last_view = ref None in
   let draw (width,height) cr st =
     (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
        control, makes the old screen-space trails stale, so start them
        over, like the reset key *)
-    let st =
-      let view =
-        some_if st.relative_trails
-          (st.focus, (some_if st.co_rotate (st.thrust_mode, st.thrust_angle, st.selected, st.reference)))
-      in
-      if !last_view = view then st else
-        (last_view := view;
-         { st with trails = Option.map (fun _ -> empty_trails) st.trails })
-    in
     let t0, ((qs, ps) as s0) = st.ds in
     let origin = match st.focus with
       | None -> (0.0,0.0)
@@ -272,17 +268,16 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let cx, cy = width /. 2., height /. 2. in
     let (ux,uy) as uvec = thrust_vec st masses qs ps in
     let u_phi = if st.co_rotate then atan2 ux uy else 0.0 in
+    let draw_trails cr = Option.iter (Trails.iter2 (trails cr) colours) st.trails in
 
     in_zoomed_view cr cx cy st.kx (fun cr pixel ->
       (* after-image trails: previous body positions, drawn in the
          reference frame they were captured in *)
       Cairo.set_line_width cr (0.5 *. pixel);
-      if st.relative_trails then
-        Option.iter (Trails.iter2 (trails cr) colours) st.trails;
+      if st.relative_trails then draw_trails cr;
 
       in_relative_frame cr u_phi origin (fun cr ->
-        if not st.relative_trails then
-          Option.iter (Trails.iter2 (trails cr) colours) st.trails;
+        if not st.relative_trails then draw_trails cr;
 
         (* bodies *)
         List.iter2 (fun colour pt ->
@@ -345,7 +340,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let code, st = GdkEvent.Key.(keyval ev, state ev) in
     (* only fold the shift flag into keys whose keysym ignores shift, e.g. arrows *)
     let code = if List.mem `SHIFT st && code >= 0xff00 then code + shift else code in
-    try handle s code, true
+    try maybe_reset_trails s (handle s code), true
     with IgnoredKey -> s, true
   in
   let n_steps = 32 in
