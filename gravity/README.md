@@ -47,7 +47,8 @@ transitions to a quadratic energy well. For example
 ```
 will run a system with one sun, one planet, and two satellites of the planet.
 You can press 'Q' to exit.  You can use 's' to select different bodies, and the
-arrow keys to control and apply thrust to the selected body.
+arrow keys to control and apply thrust to the selected body.  Click a body to
+select it, or shift-click to choose the reference body.
 There are many other keyboard commands, which you can see by pressing 'h'. 
 
 The available systems are:

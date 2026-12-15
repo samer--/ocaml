@@ -32,7 +32,7 @@ let () =
     dt=0.; n_steps=0; spf_target=0.0; spf_actual=0.0; co_rotate=false; show_help=false;
     kx=0.0; t_last=0.0; ds=(0.0, ()); stop=false; focus=None; selected=0; reference=0;
     thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0; thrust=None;
-    trails=Some []; relative_trails=false }
+    trails=Some []; relative_trails=false; size=(0.0, 0.0) }
   in
   let td mode angle = Gravlib.Nbodysim.thrust_vec {s0 with thrust_mode=mode; thrust_angle=angle; selected=0; reference=1} in
   let x, y = td Gravlib.Nbodysim.Absolute 0.0 [1.0; 1.0] [(1.0, 1.0); (2.0, 2.0)] [(0.0, 0.0); (0.0, 0.0)] in
