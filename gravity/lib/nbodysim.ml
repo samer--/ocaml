@@ -43,6 +43,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; co_rotate: bool (* if true, rotate so thrust points up *)
                 ; trails: Trails.t option
                 ; relative_trails: bool
+                ; size: float * float (* drawing area size as of the last draw *)
                 }
 
 let mode_string = function
@@ -143,6 +144,30 @@ let in_relative_frame cr phi (ox,oy) f =
    and trajectories in interesting ways. *)
 let relative_point phi o p = rotate phi (p <-> o)
 
+let world_point cx cy kx phi o (sx, sy) =
+  o <+> rotate (~-.phi) ((sx -. cx, cy -. sy) </ kx)
+
+(* picking: the body whose on-screen position is nearest to (sx, sy),
+   if within [pick_radius] device pixels *)
+let pick_radius = 15.0
+
+let pick_body cx cy kx phi o qs (sx, sy) =
+  let x0, y0 = world_point cx cy kx phi o (sx, sy) in
+  let r = pick_radius /. kx in
+  let r2 = r *. r in
+  let sq x = x *. x in
+  let d2 (x, y) = sq (x -. x0) +. sq (y -. y0) in
+  match List.mapi (fun i p -> (i, p)) qs with
+  | [] -> None
+  | (i0, p0) :: rest ->
+    let i, d =
+      List.fold_left (fun (i, d) (j, p) ->
+          let d' = d2 p in
+          if d' < d then (j, d') else (i, d))
+        (i0, d2 p0) rest
+    in
+    if d <= r2 then Some i else None
+
 let view_spec s =
   some_if s.relative_trails
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
@@ -241,25 +266,27 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     Cairo.show_text cr title;
 
     (* two columns of (key, description) lines *)
+    Cairo.set_font_size cr 13.;
+    set_rgb cr (1.0, 1.0, 1.0);
+    let line_h = 22. and x0 = 30. and y0 = 110. in
+    let y_of_line l = y0 +. line_h *. float_of_int l in
     let n_left = (List.length bindings + 1) / 2 in
     let left, right = Utils.split_at n_left bindings in
-    let line_h = 22. and x0 = 30. and y0 = 110. in
     let col_width = (width -. x0 *. 2.) /. 2. in
     let draw_col entries x =
       List.iteri (fun i (_, label, desc, _) ->
-        Cairo.set_source_rgb cr 1.0 1.0 1.0;
-        Cairo.set_font_size cr 13.;
-        Cairo.move_to cr x (y0 +. float_of_int i *. line_h);
+        Cairo.move_to cr x (y_of_line i);
         Cairo.show_text cr (label ^ "  " ^ desc)) entries
     in
     draw_col left x0;
-    draw_col right (x0 +. col_width)
+    draw_col right (x0 +. col_width);
+    (* mouse hints under the key list *)
+    Cairo.move_to cr x0 (30. +. y_of_line n_left);
+    Cairo.show_text cr "Click a body to select it; shift-click to set the reference body."
   in
 
   let draw (width,height) cr st =
-    (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
-       control, makes the old screen-space trails stale, so start them
-       over, like the reset key *)
+    let st = { st with size = width, height } in
     let t0, ((qs, ps) as s0) = st.ds in
     let origin = match st.focus with
       | None -> (0.0,0.0)
@@ -343,13 +370,40 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     try maybe_reset_trails s (handle s code), true
     with IgnoredKey -> s, true
   in
+
+  let button_press s ev =
+    let open GdkEvent.Button in
+    if button ev <> 1 then (s, true)
+    else
+      let w, h = s.size in
+      if w <= 0.0 || h <= 0.0 then (s, true)
+      else
+        let _, (qs, ps) = s.ds in
+        let origin = match s.focus with
+          | None -> (0.0,0.0)
+          | Some i -> List.nth qs i
+        in
+        let uphi = if s.co_rotate then
+          let ux, uy = thrust_vec s masses qs ps in atan2 ux uy
+        else 0.0
+        in
+        match pick_body (w/.2.) (h/.2.) s.kx uphi origin qs (x ev, y ev) with
+        | Some i ->
+          (* shift is the lowest modifier bit; primary click selects the
+             body, shift-click the reference body *)
+          let s' = if state ev land 1 <> 0 then { s with reference = i } else { s with selected = i } in
+          maybe_reset_trails s s', true
+        | None -> s, true
+  in
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false },
+    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; size=(0.,0.) },
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
-    [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
+    [ `KEY_PRESS; `KEY_RELEASE; `BUTTON_PRESS ],
+    [ Gtktools.link (fun cs -> cs#key_press) key_press
+    ; Gtktools.link (fun cs -> cs#button_press) button_press ])
   (* end of state_machine *)
 
 let stop sref = (!sref).stop
