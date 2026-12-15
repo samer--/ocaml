@@ -84,7 +84,7 @@ module Sym6 = struct
      integrators, Phys. Lett. A 150, 262. Sixth order, seven leapfrog
      stages with the symmetric weights below. *)
   let coeffs =
-    let ws =
+    let wsz =
       [ 0.7845136104775572638194976338663488541694
       ; 0.2355732133593581336867938195797906189093
       ; -1.177679984178871006946415680563694156856
@@ -92,18 +92,13 @@ module Sym6 = struct
       ; -1.177679984178871006946415680563694156856
       ; 0.2355732133593581336867938195797906189093
       ; 0.7845136104775572638194976338663488541694
+      ; 0.0 (* NB trailing zero to simplify below *)
       ]
     in
     (* each stage of weight w is kick w/2, drift w, kick w/2; adjacent
-       half-kicks merge into (wi + wi+1) / 2. The trailing kick takes the
-       last weight, equal to the first since a symmetric method has a
-       palindromic weight list. *)
-    let wN = List.hd (List.rev ws) in
-    let kicks =
-      (0.5 *. List.hd ws)
-      :: List.map (fun (a, b) -> (a +. b) /. 2.0) (Utils.cons_pairs ws)
-    in
-    List.combine ws kicks @ [0.0, 0.5 *. wN]
+       half-kicks merge into (wi + wi+1) / 2. *)
+    let mean (a, b) = (a +. b) /. 2.0 in
+    List.(0.0 :: wsz |> Utils.cons_pairs |> map mean |> combine wsz)
 end
 
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
