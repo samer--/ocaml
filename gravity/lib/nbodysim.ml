@@ -55,6 +55,8 @@ let some_if b x = if b then Some x else None
 let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
+let thrust_len steps = 5.0 +. 0.5 *. float_of_int steps
+let pick_radius = 15.0
 let shift = 0x1_0000
 
 let wrap_angle a =
@@ -71,7 +73,7 @@ let norm v = sqrt (v <*> v)
 
 let normalize v =
   let n = norm v in
-  if n > 0.0 then (v </ n) else (0.0, 0.0)
+  n, if n > 0.0 then (v </ n) else (0.0, 0.0)
 
 let rel_velocity masses ps sel ref =
   let velocity mass p = if mass > 0.0 then p </ mass else (0.0, 0.0) in
@@ -89,13 +91,13 @@ let typical_speed masses momenta =
   else List.fold_left (+.) 0.0 speeds /. float_of_int n
 
 let thrust_vec s masses qs ps =
-  let vdir = match s.thrust_mode with
+  let vel = match s.thrust_mode with
     | Absolute -> (0.0, 0.0)
     | Tangential -> rel_velocity masses ps s.selected s.reference
     | Radial -> (List.nth qs s.reference) <-> (List.nth qs s.selected)
   in
-  let (x, y) = normalize vdir in
-  (if x = 0.0 && y = 0.0 then (0.0, 1.0) else (x, y))
+  let mag, uvec = normalize vel in
+  (if mag = 0.0 then (0.0, 1.0) else uvec)
   |> rotate s.thrust_angle
 
 (* ----------- Drawing tools -------------- *)
@@ -112,7 +114,7 @@ let cross cr (x, y) r =
   Cairo.move_to cr x (y -. r);
   Cairo.line_to cr x (y +. r)
 
-let segment cr (sx, sy) (dx, dy) =
+let vector cr (sx, sy) (dx, dy) =
   Cairo.move_to cr sx sy;
   Cairo.line_to cr (sx +. dx) (sy +. dy)
 
@@ -143,38 +145,23 @@ let in_relative_frame cr phi (ox,oy) f =
 let relative_point phi o p = rotate phi (p <-> o)
 
 (* the device point of a world point under the view transform, and its inverse *)
-let world_point cx cy kx phi o (sx, sy) =
+let world_point (cx, cy) kx phi o (sx, sy) =
   o <+> rotate (~-.phi) ((sx -. cx, cy -. sy) </ kx)
 
 (* the focused body's position, or the world origin when nothing is focused *)
-let focus_point focus qs =
-  match focus with
-  | None -> (0.0, 0.0)
-  | Some i -> List.nth qs i
+let focus_point qs = Option.fold ~none:(0.0, 0.0) ~some:(List.nth qs)
 
 (* the world angle of the thrust direction, or zero when not co-rotating *)
-let view_angle co_rotate (ux, uy) =
-  if co_rotate then atan2 ux uy else 0.0
+let view_angle co_rotate (ux, uy) = if co_rotate then atan2 ux uy else 0.0
 
-(* picking: the body nearest to (sx, sy), within [pick_radius] device pixels *)
-let pick_radius = 15.0
-
-let pick_body cx cy kx phi o qs (sx, sy) =
-  let x0, y0 = world_point cx cy kx phi o (sx, sy) in
-  let r = pick_radius /. kx in
-  let r2 = r *. r in
-  let sq x = x *. x in
-  let d2 (x, y) = sq (x -. x0) +. sq (y -. y0) in
-  match List.mapi (fun i p -> (i, p)) qs with
+let pick_body radius qs cursor =
+  let r2 = S.sqr radius in
+  let d2 p = sqrV (p <-> cursor) in
+  match List.mapi (fun i p -> (i, d2 p)) qs with
   | [] -> None
-  | (i0, p0) :: rest ->
-    let i, d =
-      List.fold_left (fun (i, d) (j, p) ->
-          let d' = d2 p in
-          if d' < d then (j, d') else (i, d))
-        (i0, d2 p0) rest
-    in
-    if d <= r2 then Some i else None
+  | (i0, d0) :: rest ->
+    let i, min_d2 = List.fold_left (Utils.min_by snd) (i0, d0) rest in
+    some_if (min_d2 <= r2) i
 
 let view_spec s =
   some_if s.relative_trails
@@ -210,11 +197,6 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let q, n_steps = rescale false factor factor s.n_steps in
     { s with dt = q *. s.dt; n_steps }
   in
-  let next_mode = function
-    | Absolute -> Tangential
-    | Tangential -> Radial
-    | Radial -> Absolute
-  in
   let add_impulse k s (t, (qs, ps)) =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
@@ -246,7 +228,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
     ; (Char.code 'C', "C",  "centre view on reference body", fun s -> {s with focus = Some s.reference})
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
-       fun s -> {s with thrust_mode = next_mode s.thrust_mode})
+       fun s -> {s with thrust_mode = match s.thrust_mode with
+         | Absolute -> Tangential
+         | Tangential -> Radial
+         | Radial -> Absolute})
     ; (GdkKeysyms._Left, "←",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
     ; (GdkKeysyms._Right, "→", "rotate thrust direction clockwise", rotate_thrust (-1.0))
     ; (GdkKeysyms._Up, "↑", "apply a forward thrust kick", apply_kick 1.0)
@@ -272,11 +257,12 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     Cairo.rectangle cr 0. 0. ~w:width ~h:height;
     Cairo.fill cr;
 
+    let title = "Key bindings" in
     set_rgb cr (1.0, 1.0, 1.0);
     Cairo.set_font_size cr 26.;
-    let te = Cairo.text_extents cr "Key bindings" in
+    let te = Cairo.text_extents cr title in
     Cairo.move_to cr ((width -. te.width) /. 2.) 50.;
-    Cairo.show_text cr "Key bindings";
+    Cairo.show_text cr title;
 
     (* two columns of (key, description) lines *)
     Cairo.set_font_size cr 13.;
@@ -291,7 +277,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         Cairo.move_to cr x (y_of_line i);
         Cairo.show_text cr (label ^ "  " ^ desc)) entries
     in
-    List.iter2 (fun entries x -> draw_col entries x) [left; right] [x0; x0 +. col_width];
+    draw_col left x0;
+    draw_col right (x0 +. col_width);
     (* mouse hints under the key list *)
     Cairo.move_to cr x0 (30. +. y_of_line n_left);
     Cairo.show_text cr "Click a body to select it; shift-click to set the reference body."
@@ -300,42 +287,43 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   let draw (width,height) cr st =
     let st = { st with size = width, height } in
     let t0, ((qs, ps) as s0) = st.ds in
-    let origin = focus_point st.focus qs in
+    let origin = focus_point qs st.focus in
     let cx, cy = width /. 2., height /. 2. in
     let uvec = thrust_vec st masses qs ps in
-    let u_phi = view_angle st.co_rotate uvec in
+    let uphi = view_angle st.co_rotate uvec in
     let draw_trails cr = Option.iter (Trails.iter2 (trails cr) colours) st.trails in
-    let q_s = List.nth qs st.selected and q_r = List.nth qs st.reference in
-    let draw_scene cr pixel =
-      (* bodies, then the markers and thrust direction above them *)
-      List.iter2 (fun colour pt ->
-        set_rgb cr colour;
-        circle cr (pt, pixel);
-        Cairo.fill cr) colours qs;
-      Cairo.set_line_width cr (0.75 *. pixel);
-      set_rgb cr (List.nth colours st.reference);
-      cross cr q_r (3.0 *. pixel);
-      Cairo.stroke cr;
-      set_rgb cr (List.nth colours st.selected);
-      circle cr (q_s, 2.0 *. pixel);
-      Cairo.stroke cr;
-      segment cr q_s ((pixel *. (5.0 +. 0.5 *. float_of_int st.thrust_steps)) *> uvec);
-      Cairo.stroke cr
-    in
+
     in_zoomed_view cr cx cy st.kx (fun cr pixel ->
+      (* render trails pre-zoom view or relative frame according to relative_trails *)
       Cairo.set_line_width cr (0.5 *. pixel);
-      (* render trails under the transform that places them at the bodies:
-         outside the relative frame when stored relative to it, else inside *)
-      let anchor f = if st.relative_trails then f cr else in_relative_frame cr u_phi origin f in
-      anchor (fun cr -> draw_trails cr);
-      in_relative_frame cr u_phi origin (fun cr -> draw_scene cr pixel));
+      if st.relative_trails then draw_trails cr;
+
+      in_relative_frame cr uphi origin (fun cr ->
+        if not st.relative_trails then draw_trails cr;
+
+        (* bodies, then reference and selected markers, then thrust direction *)
+        List.iter2 (fun colour pt ->
+          set_rgb cr colour;
+          circle cr (pt, pixel);
+          Cairo.fill cr) colours qs;
+
+        Cairo.set_line_width cr (0.75 *. pixel);
+        set_rgb cr (List.nth colours st.reference);
+        cross cr (List.nth qs st.reference) (3.0 *. pixel);
+        Cairo.stroke cr;
+
+        let q_sel = List.nth qs st.selected in
+        set_rgb cr (List.nth colours st.selected);
+        circle cr (q_sel, 2.0 *. pixel);
+        Cairo.stroke cr;
+        vector cr q_sel ((pixel *. thrust_len st.thrust_steps) *> uvec);
+        Cairo.stroke cr));
 
     (* Status bar *)
     Cairo.select_font_face cr "Menlo";
     let energy = energy_of_state s0 in
     let t_now = get_time () in
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
-    let update_timing st = { st with t_last = t_now; spf_actual } in
     let fps = 1. /. spf_actual in
     let n, dt = st.n_steps, st.dt in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
@@ -350,16 +338,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     Cairo.show_text cr text;
     if st.show_help then begin
       draw_help (width,height) cr;
-      update_timing st
+      { st with t_last=t_now; spf_actual }
     end else
-      let to_frame = if st.relative_trails then relative_point u_phi origin else Fun.id in
+      let to_frame = if st.relative_trails then relative_point uphi origin else Fun.id in
       let trails = Option.map (Trails.add (List.map to_frame qs)) st.trails in
-      let advance' =
-        Option.fold ~none:Fun.id
-          ~some:(fun sign f ds -> f (add_impulse (sign *. dt) st ds))
-          st.thrust (advance dt)
-      in
-      update_timing { st with ds=iterate n advance' st.ds; trails }
+      let thruster sign f ds = f (add_impulse (sign *. dt) st ds) in
+      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
+      { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
   in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -377,20 +362,21 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
   let button_press s ev =
     let open GdkEvent.Button in
-    let w, h = s.size in
-    if button ev = 1 && w > 0.0 && h > 0.0 then
+    if button ev = 1 then
       let _, (qs, ps) = s.ds in
-      let origin = focus_point s.focus qs in
+      let origin = focus_point qs s.focus in
       let uphi = view_angle s.co_rotate (thrust_vec s masses qs ps) in
-      match pick_body (w/.2.) (h/.2.) s.kx uphi origin qs (x ev, y ev) with
-      | Some i ->
-        (* shift is the lowest modifier bit: click selects the body,
-           shift-click the reference body *)
-        let s' = if state ev land 1 <> 0 then { s with reference = i } else { s with selected = i } in
-        maybe_reset_trails s s', true
+      let cursor = world_point (s.size </ 2.) s.kx uphi origin (x ev, y ev) in
+      match pick_body (pick_radius /. s.kx) qs cursor with
       | None -> s, true
+      | Some i ->
+        (* shift is the lowest modifier bit *)
+        let shifted = state ev land 1 <> 0 in
+        let s' = if shifted then { s with reference = i } else { s with selected = i } in
+        maybe_reset_trails s s', true
     else (s, true)
   in
+
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false

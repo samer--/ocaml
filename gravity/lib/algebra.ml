@@ -19,6 +19,7 @@ module ScalarOps (S:SCALAR) = struct
 	include S
 	let ( / ) x y = x * recip y
 	let ( - ) x y = x + neg y
+  let sqr x = x * x
   let sqrt = pow 0.5
 end
 
@@ -98,4 +99,5 @@ module VectorOps (V:VECTOR) = struct
 
   let ( </ ) x y = S.recip y *> x
   let ( <-> ) x y = x <+> negV y
+  let sqrV x = x <*> x
 end

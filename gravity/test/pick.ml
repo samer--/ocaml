@@ -20,25 +20,29 @@ let () =
   (* device_point and world_point are exact inverses under the same view *)
   List.iter
     (fun p ->
-      assert (close_pt (wp 400.0 300.0 2.5 phi o (dp 400.0 300.0 2.5 phi o p)) p))
+      assert (close_pt (wp (400.0, 300.0) 2.5 phi o (dp 400.0 300.0 2.5 phi o p)) p))
     [ (1.5, -2.0); (3.0, 1.0); (-4.0, 5.0) ];
   (* the view origin maps to the screen centre *)
   assert (close_pt (dp 400.0 300.0 2.0 0.0 o o) (400.0, 300.0));
-  (* pick_body: nearest body within the radius *)
-  let pb = Nbodysim.pick_body in
-  let qs = [ (0.0, 0.0); (10.0, 0.0); (0.0, 10.0) ] in
-  assert (pb 400.0 300.0 2.0 0.0 (0.0, 0.0) qs (400.0, 300.0) = Some 0);
-  (* a click clearly outside the radius of every body selects nothing *)
-  assert (pb 400.0 300.0 2.0 0.0 (0.0, 0.0) qs (400.0, 360.0) = None);
   (* view geometry: the focused point and co-rotation angle *)
   let fp = Nbodysim.focus_point and va = Nbodysim.view_angle in
-  assert (fp None [(1.0, 0.0)] = (0.0, 0.0));
-  assert (fp (Some 1) [(1.0, 0.0); (2.0, 3.0)] = (2.0, 3.0));
+  assert (fp [(1.0, 0.0)] None = (0.0, 0.0));
+  assert (fp [(1.0, 0.0); (2.0, 3.0)] (Some 1) = (2.0, 3.0));
   assert (va false (1.0, 0.0) = 0.0);
   assert (close (va true (1.0, 0.0)) (Float.pi /. 2.0));
   assert (close (va true (0.0, 1.0)) 0.0);
-  (* rotation is respected: with phi = pi/2 the body (1,0) sits at
-     device (400, 298) *)
+  (* pick_body: nearest body within a world-space radius of a cursor *)
+  let pb = Nbodysim.pick_body in
+  let qs = [ (0.0, 0.0); (10.0, 0.0); (0.0, 10.0) ] in
+  assert (pb 7.5 qs (0.0, 0.0) = Some 0);
+  (* just outside the radius of the nearest body *)
+  assert (pb 7.5 qs (0.0, 7.6) = Some 2);
+  (* clearly outside every body, and a zero radius needs an exact hit *)
+  assert (pb 7.5 qs (100.0, 100.0) = None);
+  assert (pb 0.0 qs (10.0, 0.0) = Some 1);
+  assert (pb 0.0 qs (10.0, 5.0) = None);
+  (* the rotated view: cursor converted through world_point and the
+     radius scaled into world units, as the button handler does *)
   let qr = [ (1.0, 0.0); (0.0, 1.0) ] in
-  assert (pb 400.0 300.0 2.0 (Float.pi /. 2.0) (0.0, 0.0) qr (400.0, 298.0) = Some 0);
-  assert (pb 400.0 300.0 2.0 (Float.pi /. 2.0) (0.0, 0.0) qr (398.0, 300.0) = Some 1)
+  assert (pb 7.5 qr (wp (400.0, 300.0) 2.0 (Float.pi /. 2.0) (0.0, 0.0) (400.0, 298.0)) = Some 0);
+  assert (pb 7.5 qr (wp (400.0, 300.0) 2.0 (Float.pi /. 2.0) (0.0, 0.0) (398.0, 300.0)) = Some 1)
