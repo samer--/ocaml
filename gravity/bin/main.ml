@@ -1,9 +1,5 @@
 (* Gravitational motion simulator
    Run with --help for usage information.
-
-   TODO
-   - load system spec from file
-   - click to select body
  *)
 
 open Gravlib

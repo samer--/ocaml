@@ -42,6 +42,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust: float option
                 ; co_rotate: bool (* if true, rotate so thrust points up *)
                 ; trails: Trails.t option
+                ; relative_trails: bool
                 }
 
 let mode_string = function
@@ -49,6 +50,7 @@ let mode_string = function
   | Tangential -> "tan"
   | Radial -> "rad"
 
+let some_if b x = if b then Some x else None
 let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
@@ -122,14 +124,24 @@ let trails cr n colour points =
       Cairo.line_to cr x1 y1;
       Cairo.stroke cr)
 
-let in_world_coordinates cx cy kx phi (ox,oy) cr f =
+let in_zoomed_view cr cx cy kx f =
   Cairo.save cr;
   Cairo.translate cr cx cy;
   Cairo.scale cr kx (~-.kx);
-  Cairo.rotate cr phi;
-  Cairo.translate cr (~-.ox) (~-.oy);
   f cr (norm (Cairo.device_to_user_distance cr 3.0 0.0));
   Cairo.restore cr
+
+let in_relative_frame cr phi (ox,oy) f =
+  Cairo.save cr;
+  Cairo.rotate cr phi;
+  Cairo.translate cr (~-.ox) (~-.oy);
+  f cr;
+  Cairo.restore cr
+
+(* Position of world point p in view reference frame relative to position
+   o and rotation phi. Capturing trails in this space can show orbits
+   and trajectories in interesting ways. *)
+let relative_point phi o p = rotate phi (p <-> o)
 
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
@@ -185,24 +197,25 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})
     ; (Char.code 'c', "c",  "centre view on selected body", fun s -> {s with focus = Some s.selected})
     ; (Char.code 'C', "C",  "centre view on reference body", fun s -> {s with focus = Some s.reference})
-    ; (GdkKeysyms._Left, "←",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
-    ; (GdkKeysyms._Right, "→", "rotate thrust direction clockwise", rotate_thrust (-1.0))
-    ; (GdkKeysyms._Up, "↑", "apply a forward thrust kick", apply_kick 1.0)
-    ; (GdkKeysyms._Down, "↓", "apply a reverse thrust kick", apply_kick (-1.0))
-    ; (shift + GdkKeysyms._Up, "Shift+Up",   "continuous thrust forward on",  fun s -> {s with thrust = Some 1.0})
-    ; (shift + GdkKeysyms._Down, "Shift+Down", "continuous thrust reverse on", fun s -> {s with thrust = Some (-1.0)})
-    ; (Char.code '.', ".", "continuous thrust off", fun s -> {s with thrust = None})
-    ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
-    ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
-    ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
-    ; (Char.code '\\',"\\", "reset thrust angle to 90°", fun s -> {s with thrust_angle = Float.pi /. 2.})
     ; (Char.code 'x', "x",  "cycle thrust direction mode",
        fun s -> {s with thrust_mode = match s.thrust_mode with
          | Absolute -> Tangential
          | Tangential -> Radial
          | Radial -> Absolute})
+    ; (GdkKeysyms._Left, "←",  "rotate thrust direction anti-clockwise", rotate_thrust 1.0)
+    ; (GdkKeysyms._Right, "→", "rotate thrust direction clockwise", rotate_thrust (-1.0))
+    ; (GdkKeysyms._Up, "↑", "apply a forward thrust kick", apply_kick 1.0)
+    ; (GdkKeysyms._Down, "↓", "apply a reverse thrust kick", apply_kick (-1.0))
+    ; (shift + GdkKeysyms._Up, "Shift+↑",   "continuous thrust forward on",  fun s -> {s with thrust = Some 1.0})
+    ; (shift + GdkKeysyms._Down, "Shift+↓", "continuous thrust reverse on", fun s -> {s with thrust = Some (-1.0)})
+    ; (Char.code '.', ".", "continuous thrust off", fun s -> {s with thrust = None})
+    ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
+    ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
+    ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
+    ; (Char.code '?', "?", "reset thrust angle to 90°", fun s -> {s with thrust_angle = Float.pi /. 2.})
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
+    ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'Q', "Q",  "quit", fun s -> {s with stop=true})
     ]
@@ -237,20 +250,39 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
+  let last_view = ref None in
   let draw (width,height) cr st =
+    (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
+       control, makes the old screen-space trails stale, so start them
+       over, like the reset key *)
+    let st =
+      let view =
+        some_if st.relative_trails
+          (st.focus, (some_if st.co_rotate (st.thrust_mode, st.thrust_angle, st.selected, st.reference)))
+      in
+      if !last_view = view then st else
+        (last_view := view;
+         { st with trails = Option.map (fun _ -> empty_trails) st.trails })
+    in
     let t0, ((qs, ps) as s0) = st.ds in
     let origin = match st.focus with
       | None -> (0.0,0.0)
       | Some i -> List.nth qs i
     in
+    let cx, cy = width /. 2., height /. 2. in
     let (ux,uy) as uvec = thrust_vec st masses qs ps in
     let u_phi = if st.co_rotate then atan2 ux uy else 0.0 in
-    Cairo.select_font_face cr "Menlo";
-    in_world_coordinates (width/.2.) (height/.2.) st.kx u_phi origin cr
-      (fun cr pixel ->
-        (* fading motion trails, oldest faintest, beneath the bodies *)
-        Cairo.set_line_width cr (0.6 *. pixel);
+
+    in_zoomed_view cr cx cy st.kx (fun cr pixel ->
+      (* after-image trails: previous body positions, drawn in the
+         reference frame they were captured in *)
+      Cairo.set_line_width cr (0.5 *. pixel);
+      if st.relative_trails then
         Option.iter (Trails.iter2 (trails cr) colours) st.trails;
+
+      in_relative_frame cr u_phi origin (fun cr ->
+        if not st.relative_trails then
+          Option.iter (Trails.iter2 (trails cr) colours) st.trails;
 
         (* bodies *)
         List.iter2 (fun colour pt ->
@@ -274,8 +306,10 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         (* thrust direction line from the selected body *)
         let len = 5.0 +. 0.5 *. float_of_int st.thrust_steps in
         segment cr q_sel ((pixel *. len) *> uvec);
-        Cairo.stroke cr);
+        Cairo.stroke cr));
 
+    (* Status bar *)
+    Cairo.select_font_face cr "Menlo";
     let energy = energy_of_state s0 in
     let t_now = get_time () in
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
@@ -295,7 +329,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let trails = Option.map (Trails.add qs) st.trails in
+      let to_frame = if st.relative_trails then relative_point u_phi origin else Fun.id in
+      let trails = Option.map (Trails.add (List.map to_frame qs)) st.trails in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
       { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
@@ -317,7 +352,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None; trails = Some empty_trails },
+    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false },
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
