@@ -118,8 +118,8 @@ let vector cr (sx, sy) (dx, dy) =
   Cairo.move_to cr sx sy;
   Cairo.line_to cr (sx +. dx) (sy +. dy)
 
-let trails cr n colour points =
-  let k_alpha = 0.65 /. float_of_int n in
+let trails cr _n colour points =
+  let k_alpha = 0.65 /. float_of_int Trails.max_len in
   Utils.cons_pairs points
   |> List.iteri (fun i ((x0,y0), (x1,y1)) ->
       set_rgba cr colour (0.75 -. k_alpha *. float_of_int i);
