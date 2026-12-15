@@ -50,6 +50,7 @@ let mode_string = function
   | Tangential -> "tan"
   | Radial -> "rad"
 
+let some_if b x = if b then Some x else None
 let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
@@ -137,10 +138,10 @@ let in_relative_frame cr phi (ox,oy) f =
   f cr;
   Cairo.restore cr
 
-(* Position of world point p in view reference frame with position
+(* Position of world point p in view reference frame relative to position
    o and rotation phi. Capturing trails in this space can show orbits
    and trajectories in interesting ways. *)
-let screen_point phi o p = rotate phi (p <-> o)
+let relative_point phi o p = rotate phi (p <-> o)
 
 
 let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
@@ -256,12 +257,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
        over, like the reset key *)
     let st =
       let view =
-        if st.relative_trails then
-          Some (st.focus, st.co_rotate,
-           (if st.co_rotate
-            then Some (st.thrust_mode, st.thrust_angle, st.selected, st.reference)
-            else None))
-        else None
+        some_if st.relative_trails
+          (st.focus, (some_if st.co_rotate (st.thrust_mode, st.thrust_angle, st.selected, st.reference)))
       in
       if !last_view = view then st else
         (last_view := view;
@@ -332,8 +329,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let to_screen = if st.relative_trails then screen_point u_phi origin else Fun.id in
-      let trails = Option.map (Trails.add (List.map to_screen qs)) st.trails in
+      let to_frame = if st.relative_trails then relative_point u_phi origin else Fun.id in
+      let trails = Option.map (Trails.add (List.map to_frame qs)) st.trails in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
       { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}

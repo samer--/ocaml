@@ -36,9 +36,9 @@ let () =
           = [((1.0, 0.0), (2.0, 0.0)); ((2.0, 0.0), (3.0, 0.0))]);
   assert (cp [(1.0, 0.0)] = []);
   assert (cp [] = []);
-  (* screen_point: the position of a world point in the view relative
+  (* relative_point: the position of a world point in the view relative
      frame: offset from the origin o, rotated by angle phi *)
-  let sp = Nbodysim.screen_point in
+  let sp = Nbodysim.relative_point in
   let close a b = abs_float (a -. b) < 1e-9 in
   let close_pt p q = close (fst p) (fst q) && close (snd p) (snd q) in
   (* no rotation: just the offset from the origin *)
