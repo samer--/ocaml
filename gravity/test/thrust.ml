@@ -17,9 +17,9 @@ let () =
   let x, y = Gravlib.Nbodysim.rotate (Float.pi /. 2.0) (0.0, 1.0) in
   assert (close x (-1.0) && close y 0.0);
   (* normalize: unit vector, null vector stays null *)
-  let x, y = Gravlib.Nbodysim.normalize (3.0, 4.0) in
+  let _, (x, y) = Gravlib.Nbodysim.normalize (3.0, 4.0) in
   assert (close x 0.6 && close y 0.8);
-  let x, y = Gravlib.Nbodysim.normalize (0.0, 0.0) in
+  let _, (x, y) = Gravlib.Nbodysim.normalize (0.0, 0.0) in
   assert (x = 0.0 && y = 0.0);
   (* rel_velocity: velocity of sel minus velocity of ref *)
   let rv = Gravlib.Nbodysim.rel_velocity in
