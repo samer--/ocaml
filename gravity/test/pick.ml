@@ -50,5 +50,5 @@ let () =
   let zoom = Nbodysim.zoom in
   assert (zoom 80.0 0.0 = 80.0);
   assert (close (zoom (zoom 80.0 0.3) (-0.3)) 80.0);
-  assert (zoom 10.0 10.0 = Nbodysim.min_kx);
-  assert (zoom 100000.0 (-10.0) = Nbodysim.max_kx)
+  assert (zoom 100.0 (-200.0) = Nbodysim.min_kx);
+  assert (zoom 100000.0 100.0 = Nbodysim.max_kx)

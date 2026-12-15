@@ -61,8 +61,7 @@ let shift = 0x1_0000
 
 (* scroll zoom: exponential in the vertical scroll delta so zooming in
    and out feel symmetric, clamped to keep the view sane; scroll_sens is
-   a feel knob and the sign follows the map convention that scrolling
-   down (positive delta) zooms the view out *)
+   a feel knob tuned on a trackpad, with a positive delta zooming in *)
 let zoom_sens = 0.04
 let min_kx, max_kx = 0.1, 20000.0
 let zoom kx dy = Utils.clamp min_kx max_kx (kx *. exp (zoom_sens *. dy))
