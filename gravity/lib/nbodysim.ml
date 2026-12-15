@@ -59,6 +59,14 @@ let thrust_len steps = 5.0 +. 0.5 *. float_of_int steps
 let pick_radius = 15.0
 let shift = 0x1_0000
 
+(* scroll zoom: exponential in the vertical scroll delta so zooming in
+   and out feel symmetric, clamped to keep the view sane; scroll_sens is
+   a feel knob and the sign follows the map convention that scrolling
+   down (positive delta) zooms the view out *)
+let zoom_sens = 0.2
+let min_kx = 20.0 and max_kx = 2000.0
+let zoom kx dy = min max_kx (max min_kx (kx *. exp (-.zoom_sens *. dy)))
+
 let wrap_angle a =
   let y = Float.rem a two_pi in
   if y > Float.pi then y -. two_pi
@@ -281,7 +289,9 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width);
     (* mouse hints under the key list *)
     Cairo.move_to cr x0 (30. +. y_of_line n_left);
-    Cairo.show_text cr "Click a body to select it; shift-click to set the reference body."
+    Cairo.show_text cr "Click a body to select it; shift-click to set the reference body.";
+    Cairo.move_to cr x0 (50. +. y_of_line n_left);
+    Cairo.show_text cr "Scroll the wheel or drag with two fingers to zoom the view."
   in
 
   let draw (width,height) cr st =
@@ -377,15 +387,25 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     else (s, true)
   in
 
+  let scroll_press s ev =
+    let open GdkEvent.Scroll in
+    match direction ev with
+    | `SMOOTH -> { s with kx = zoom s.kx (delta_y ev) }, true
+    | `UP -> { s with kx = zoom s.kx (-1.0) }, true
+    | `DOWN -> { s with kx = zoom s.kx 1.0 }, true
+    | `LEFT | `RIGHT -> s, true
+  in
+
   let n_steps = 32 in
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; size=(0.,0.) },
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
-    [ `KEY_PRESS; `KEY_RELEASE; `BUTTON_PRESS ],
+    [ `KEY_PRESS; `KEY_RELEASE; `BUTTON_PRESS; `SCROLL ],
     [ Gtktools.link (fun cs -> cs#key_press) key_press
-    ; Gtktools.link (fun cs -> cs#button_press) button_press ])
+    ; Gtktools.link (fun cs -> cs#button_press) button_press
+    ; Gtktools.link (fun cs -> cs#scroll) scroll_press ])
   (* end of state_machine *)
 
 let gtk_system spf colours masses def = state_machine def masses colours spf (get_time ()  +. 0.5)
