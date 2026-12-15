@@ -211,7 +211,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code 'a', "a",  "increase the impulse size", adjust_thrust 1)
     ; (Char.code 'z', "z",  "decrease the impulse size", adjust_thrust (-1))
     ; (Char.code '/', "/",  "reset thrust angle to zero", fun s -> {s with thrust_angle = 0.})
-    ; (Char.code '\\',"\\", "reset thrust angle to 90°", fun s -> {s with thrust_angle = Float.pi /. 2.})
+    ; (Char.code '?', "?", "reset thrust angle to 90°", fun s -> {s with thrust_angle = Float.pi /. 2.})
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
     ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
