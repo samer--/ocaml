@@ -104,7 +104,7 @@ let thrust_vec s masses qs ps =
 let set_rgb cr (r,g,b) = Cairo.set_source_rgb cr r g b
 let set_rgba cr (r,g,b) a = Cairo.set_source_rgba cr r g b a
 
-let circle cr ((x,y), r) =
+let circle cr (x,y) r =
   Cairo.arc cr x y ~r ~a1:0. ~a2:two_pi;
   Cairo.Path.close cr
 
@@ -304,7 +304,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         (* bodies, then reference and selected markers, then thrust direction *)
         List.iter2 (fun colour pt ->
           set_rgb cr colour;
-          circle cr (pt, pixel);
+          circle cr pt pixel;
           Cairo.fill cr) colours qs;
 
         Cairo.set_line_width cr (0.75 *. pixel);
@@ -314,7 +314,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
 
         let q_sel = List.nth qs st.selected in
         set_rgb cr (List.nth colours st.selected);
-        circle cr (q_sel, 2.0 *. pixel);
+        circle cr q_sel (2.0 *. pixel);
         Cairo.stroke cr;
         vector cr q_sel ((pixel *. thrust_len st.thrust_steps) *> uvec);
         Cairo.stroke cr));
