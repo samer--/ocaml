@@ -63,9 +63,9 @@ let shift = 0x1_0000
    and out feel symmetric, clamped to keep the view sane; scroll_sens is
    a feel knob and the sign follows the map convention that scrolling
    down (positive delta) zooms the view out *)
-let zoom_sens = 0.2
-let min_kx = 20.0 and max_kx = 2000.0
-let zoom kx dy = min max_kx (max min_kx (kx *. exp (-.zoom_sens *. dy)))
+let zoom_sens = 0.04
+let min_kx, max_kx = 0.1, 20000.0
+let zoom kx dy = Utils.clamp min_kx max_kx (kx *. exp (zoom_sens *. dy))
 
 let wrap_angle a =
   let y = Float.rem a two_pi in
