@@ -42,6 +42,7 @@ type 's state = { kx: float (* spatial zoom factor *)
                 ; thrust: float option
                 ; co_rotate: bool (* if true, rotate so thrust points up *)
                 ; trails: Trails.t option
+                ; relative_trails: bool
                 }
 
 let mode_string = function
@@ -213,6 +214,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code '\\',"\\", "reset thrust angle to 90°", fun s -> {s with thrust_angle = Float.pi /. 2.})
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
+    ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'Q', "Q",  "quit", fun s -> {s with stop=true})
     ]
@@ -247,17 +249,19 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     draw_col right (x0 +. col_width)
   in
 
-  let last_view = ref (None, false, None) in
+  let last_view = ref None in
   let draw (width,height) cr st =
     (* a changed zoom, refocus, resize, or in co-rotation a changed thrust
        control, makes the old screen-space trails stale, so start them
        over, like the reset key *)
     let st =
       let view =
-        (st.focus, st.co_rotate,
-         (if st.co_rotate
-          then Some (st.thrust_mode, st.thrust_angle, st.selected, st.reference)
-          else None))
+        if st.relative_trails then
+          Some (st.focus, st.co_rotate,
+           (if st.co_rotate
+            then Some (st.thrust_mode, st.thrust_angle, st.selected, st.reference)
+            else None))
+        else None
       in
       if !last_view = view then st else
         (last_view := view;
@@ -276,9 +280,13 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       (* after-image trails: previous body positions, drawn in the
          reference frame they were captured in *)
       Cairo.set_line_width cr (0.5 *. pixel);
-      Option.iter (Trails.iter2 (trails cr) colours) st.trails;
+      if st.relative_trails then
+        Option.iter (Trails.iter2 (trails cr) colours) st.trails;
 
       in_relative_frame cr u_phi origin (fun cr ->
+        if not st.relative_trails then
+          Option.iter (Trails.iter2 (trails cr) colours) st.trails;
+
         (* bodies *)
         List.iter2 (fun colour pt ->
           set_rgb cr colour;
@@ -324,7 +332,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
       draw_help (width,height) cr;
       { st with t_last=t_now; spf_actual }
     end else
-      let to_screen = screen_point u_phi origin in
+      let to_screen = if st.relative_trails then screen_point u_phi origin else Fun.id in
       let trails = Option.map (Trails.add (List.map to_screen qs)) st.trails in
       let thruster sign = fun f ds -> f (add_impulse (sign *. dt) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
@@ -347,7 +355,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None; trails = Some empty_trails },
+    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false },
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE ], [ Gtktools.link (fun cs -> cs#key_press) key_press ])
   (* end of state_machine *)
