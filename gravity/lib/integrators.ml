@@ -107,10 +107,10 @@ module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module S
   open ScalarOps (Scalar)
 
   let step dHdp dHdq dt (t,(q,p)) =
-    let thingy (q,p) (c,d) =
+    let kick_drift (q,p) (c,d) =
       let p1 = p  <-> (d*dt) *> dHdq (q,p) in
       let q1 = q  <+> (c*dt) *> dHdp (q,p1) in
       (q1,p1) in
 
-  (t + dt, List.fold_left thingy (q,p) C.coeffs)
+  (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
 end
