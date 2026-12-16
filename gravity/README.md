@@ -81,7 +81,6 @@ set it up, but you will have to edit it.
 
 ## To do
 
-   - adaptive step size for Runge-Kutta
    - adaptive step size for symplectic integrators (research needed)
    - Key to reload entire system from system file
    - Colour assignment to facilitate large clouds
