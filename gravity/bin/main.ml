@@ -89,8 +89,11 @@ let system =
 let integrator =
   let doc = "Numerical integration method." in
   let docv = "INTEGRATOR" in
-  let choices = Arg.enum (List.map (fun (m,(n,_)) -> (n,m)) integrators) in
-  let default = fst (List.nth integrators 4) in
+  (* the enum value is the integrator's name, since first-class modules
+     cannot be compared for the help output *)
+  let names = List.map (fun (_, (n, _)) -> n) integrators in
+  let choices = Arg.enum (List.map (fun n -> (n, n)) names) in
+  let default = List.nth names 4 in
   Arg.(value & opt choices default & info ["integrator"; "i"] ~doc ~docv)
 
 let fps =
@@ -112,9 +115,12 @@ let bench =
 
 (* ---- Main ---- *)
 
-let run (system, system_name) (integrator : (module INTEGRATOR)) fps0 softness bench_iters =
+let run (system, system_name) integrator_name fps0 softness bench_iters =
   let open Utils in
-  let module GravSim = Gravity.Sim2D (val integrator) in
+  let (module Integrator) =
+    fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
+  in
+  let module GravSim = Gravity.Sim2D (Integrator) in
   let colours, bodies = unzip system in
   let masses = List.map (fun (m,_,_) -> m) bodies in
   let sys = GravSim.system softness bodies in
