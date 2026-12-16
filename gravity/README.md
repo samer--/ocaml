@@ -61,11 +61,10 @@ The available systems are:
     three-body — Stable figure-8 three-body orbit
 
 You can also load a system from a file with `--system-file PATH`. The format
-is one body per line with the columns `mass  x  y  vx  vy  [r  g  b]` where
-`r g b` is an optional colour in 0..1; lines starting with `#` are comments
-and a line whose first word is `name` or `desc` sets the system's name or
-description. Bodies without a colour take successive palette colours. For
-example:
+is one body per line with the columns `mass  x  y  vx  vy  r  g  b` where
+`r g b` is a colour with component values in 0..1; lines starting with `#` 
+are comments and a line whose first word is `name` or `desc` sets the 
+system's name or description. For example:
 
     # a small binary system
     name demo
