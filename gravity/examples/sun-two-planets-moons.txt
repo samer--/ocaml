@@ -1,0 +1,18 @@
+# The sun-two-planets-moons system: 1 star, 2 planets, 1 moon, 1 spacecraft.
+# (The same system as the built-in of the same name.)
+#
+# Format: lines starting with '#' are comments, a line whose first word
+# is 'name' or 'desc' sets the system's name or description, and every
+# other line is one body:  mass  x  y  vx  vy  [r  g  b]
+# where r g b is an optional colour in 0..1; uncoloured bodies take
+# successive palette colours.
+
+name sun-two-planets-moons
+desc 1 star, 2 planets, 1 moon, 1 spacecraft
+
+# mass    x      y      vx       vy        r     g     b
+500.0     0.0    0.0    0.0     -0.02      1.0   1.0   0.5
+  8.0     2.0    0.0    0.0      1.0       0.5   0.5   1.0
+  8.0    -4.0    0.0    0.0     -0.70      0.5   1.0   0.5
+  0.001   2.1    0.0    0.0      1.6       1.0   0.5   0.5
+  0.1     2.2    0.0    0.0      1.4       1.0   1.0   1.0
