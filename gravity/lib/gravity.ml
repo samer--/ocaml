@@ -142,7 +142,7 @@ module Sim2D (I: Integrators.INTEGRATOR) = struct
     let dhdq = pairlist_of_tree % dhdq' % tree_of_list_pair in
     let dhdp = pairlist_of_tree % dhdp' % tree_of_list_pair in
     ( Tree.(un_one % h % tree_of_list_pair) (* energy_of_state *)
-    , Integrator.step dhdq dhdp             (* update state *)
+    , Integrator.advance dhdq dhdp          (* advance a span of simulated time *)
     , (xs, List.map2 Float2D.( *> ) ms vs)  (* initial state *)
     )
 end

@@ -150,10 +150,13 @@ let run (system, system_name) integrator_name fps0 softness bench_iters file_pat
   | Some num_iter ->
     let open Core_bench in
     let energy_of_state, advance, s0 = sys in
-    let advance' = advance (1.0 /. (32.0 *. fps0)) in
-    let step s =
-      ignore (energy_of_state (snd s));
-      iterate 32 advance' s
+    let span = 1.0 /. fps0 in
+    let dt0 = ref (span /. 32.0) in
+    let step st =
+      ignore (energy_of_state (snd st));
+      let st', (_, dt_next) = advance !dt0 span st in
+      dt0 := dt_next;
+      st'
     in
     let name = Printf.sprintf "system %s" system_name in
     let run () = ignore (iterate num_iter step (0.0, s0)) in

@@ -22,9 +22,9 @@ end
 type thrust_mode = Absolute | Tangential | Radial
 
 type 's state = { kx: float (* spatial zoom factor *)
-                ; dt: float (* simulated time delta per step *)
-                ; n_steps: int
-                ; spf_target: float (* target seconds per frame *)
+                ; dt: float (* step-size seed for the frame's advance *)
+                ; n_steps: int (* steps taken in the last frame *)
+                ; spf_target: float (* target simulated seconds per frame *)
                 ; spf_actual: float (* actual seconds per frame *)
                 ; ds: float * 's (* simulated time and coordinates *)
                 ; t_last: float (* physical time of last frame *)
@@ -183,25 +183,11 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     if view_spec s = view_spec s' then s'
     else { s' with trails = Option.map (fun _ -> empty_trails) s.trails }
   in
-  (* rescale n by approximately [factor], keeping the ratio a/n when
-     [keep_ratio] or the product a*n otherwise *)
-  let rescale keep_ratio factor a n =
-    let n' = Float.(max 1.0 (round (factor *. (of_int n)))) |> int_of_float in
-    let ratio = Float.of_int n' /. Float.of_int n in
-    a *. (if keep_ratio then ratio else 1.0 /. ratio), n'
-  in
-  let scale_rate factor s =
-    let spf_target, n_steps = rescale true factor s.spf_target s.n_steps in
-    { s with spf_target; n_steps }
-  in
-  let scale_grain factor s =
-    let dt, n_steps = rescale false factor s.dt s.n_steps in
-    { s with dt; n_steps }
-  in
-  let scale_time factor s =
-    let q, n_steps = rescale false factor factor s.n_steps in
-    { s with dt = q *. s.dt; n_steps }
-  in
+  (* the frame budget is the span of simulated time per frame; the seed
+     is the suggested step size carried over from the last advance *)
+  let scale_rate factor s = { s with spf_target = s.spf_target *. factor } in
+  let scale_grain factor s = { s with dt = s.dt /. factor } in
+  let scale_time factor s = { s with spf_target = s.spf_target *. factor } in
   let add_impulse k s (t, (qs, ps)) =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
@@ -332,11 +318,11 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     let t_now = get_time () in
     let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
     let fps = 1. /. spf_actual in
-    let n, dt = st.n_steps, st.dt in
+    let avg_dt_ms = if st.n_steps > 0 then 1000.0 *. st.spf_target /. float_of_int st.n_steps else 0.0 in
     let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
     let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s"
-                  t0 energy fps (1.0 /. st.spf_target) n (1000.0 *. float_of_int n *. dt)
+    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d AVG DT: %.3f ms, THRUST:%3d° %s MAG %d %s"
+                  t0 energy fps (1.0 /. st.spf_target) st.n_steps avg_dt_ms
                   thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
     in
     Cairo.set_source_rgb cr 0.9 0.9 0.9;
@@ -349,9 +335,14 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     end else
       let to_frame = if st.relative_trails then relative_point uphi origin else Fun.id in
       let trails = Option.map (Trails.add (List.map to_frame qs)) st.trails in
-      let thruster sign f ds = f (add_impulse (sign *. dt) st ds) in
-      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
-      { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
+      (* the per-frame budget is the signed span; the step seed carries over *)
+      let span = if st.dt < 0.0 then -.st.spf_target else st.spf_target in
+      let dt0 = if st.dt = 0.0 then abs_float span /. 32.0 else abs_float st.dt in
+      let thruster sign f ds = f (add_impulse (sign *. (span /. 32.0)) st ds) in
+      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt0 span) in
+      let (t', ds'), (n_steps, dt_next) = advance' st.ds in
+      let dt = if st.dt < 0.0 then -.dt_next else dt_next in
+      { st with ds=(t', ds'); n_steps; dt; trails; t_last=t_now; spf_actual}
   in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with

@@ -19,5 +19,9 @@
  (libraries gravlib))
 
 (test
+ (name advance)
+ (libraries gravlib))
+
+(test
  (name systems)
  (libraries gravlib))

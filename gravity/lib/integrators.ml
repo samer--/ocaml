@@ -8,6 +8,11 @@ end
 module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   open VecTypes (V)
   val step: (c -> V.t) -> (c -> V.t) -> s -> s*c -> s*c
+  (* Advance the state over a signed span of simulated time, seeding the
+     first step (or the substep count for fixed-step integrators) at dt0;
+     a zero dt0 picks |span|/32. Returns the new state together with the
+     step count and the suggested next step size. *)
+  val advance: (c -> V.t) -> (c -> V.t) -> s -> s -> s*c -> (s*c) * (int * s)
 end
 
 module RungeKutta (V: VECTOR) = struct
@@ -31,13 +36,66 @@ module RungeKutta (V: VECTOR) = struct
 		(t2, x <+> (h/six)*>(k1 <+> two*>k2 <+> two*>k3 <+> k4))
 end
 
+(* Adaptive step-size Runge-Kutta over any float-scalared vector space,
+   using the Bogacki-Shampine 2(3) embedded pair: a 3rd order solution
+   with a 2nd order error estimate and error-controlled step sizes. *)
+module AdaptiveRK (W: VECTOR with module Scalar = Float) = struct
+  open VectorOps (W)
+
+  let safety = 0.9
+  let atol = 1.0e-6
+  let rtol = 1.0e-6
+  let max_steps = 100_000
+
+  let norm v = sqrt (v <*> v)
+
+  (* one Bogacki-Shampine step of size h: the 3rd order solution y3 and
+     the embedded 2nd order estimate y2 *)
+  let stage f h (t, x) =
+    let k1 = f t x in
+    let k2 = f (t +. h /. 2.0) (x <+> (h /. 2.0) *> k1) in
+    let k3 = f (t +. 3.0 *. h /. 4.0) (x <+> (3.0 *. h /. 4.0) *> k2) in
+    let y3 = x <+> h *> ((2.0 /. 9.0) *> k1 <+> (1.0 /. 3.0) *> k2 <+> (4.0 /. 9.0) *> k3) in
+    let k4 = f (t +. h) y3 in
+    let y2 = x <+> h *> ((7.0 /. 24.0) *> k1 <+> (1.0 /. 4.0) *> k2 <+> (1.0 /. 3.0) *> k3 <+> (1.0 /. 8.0) *> k4) in
+    (y3, y2)
+
+  let advance f dt0 span (t0, x0) =
+    let dir = if span < 0.0 then -1.0 else 1.0 in
+    let tend = t0 +. span in
+    let dt = ref (if dt0 > 0.0 then dt0 else if span = 0.0 then 0.0 else abs_float span /. 32.0) in
+    let t = ref t0 and x = ref x0 and n = ref 0 in
+    let past_end () = if dir > 0.0 then !t >= tend else !t <= tend in
+    while not (past_end ()) && !n < max_steps do
+      let h = min !dt (abs_float (tend -. !t)) in
+      let y3, y2 = stage f (dir *. h) (!t, !x) in
+      let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
+      (* error control: on success the next step is the suggestion, on
+         failure the same step is retried with the (smaller) suggestion *)
+      let factor = Utils.clamp (safety *. (err ** (-1.0 /. 3.0))) 0.2 6.0 in
+      if err <= 1.0 then begin
+        t := !t +. dir *. h;
+        x := y3;
+        incr n;
+        dt := factor *. !dt
+      end else
+        dt := factor *. !dt
+    done;
+    ((!t, !x), (!n, !dt))
+end
+
 module HamiltonianRungeKutta: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = RungeKutta (VSum (V) (V))
+  module ARK = AdaptiveRK (VSum (V) (V))
 
   let step dHdp dHdq dt (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
     RK.step f dt (t,x)
+
+  let advance dHdp dHdq dt0 span (t,x) =
+    let f _ x = (dHdp x, V.negV (dHdq x)) in
+    ARK.advance f dt0 span (t,x)
 end
 
 (*
@@ -48,6 +106,9 @@ end
   https://reference.wolfram.com/language/tutorial/NDSolveSPRK.html
   https://github.com/yl3dy/nbody_playground/blob/master/nbody_sim/engines/naive.py
 *)
+
+(* guard against extreme seeds: at most this many substeps per advance *)
+let max_steps = 100_000
 
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   module V = V
@@ -60,6 +121,17 @@ module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Fl
     let q2 = q  <+> dt *> dHdp (q,p1) in
     let p2 = p1 <-> d2 *> dHdq (q2,p1) in
     (t + dt, (q2,p2))
+
+  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
+  let advance dHdp dHdq dt0 span (t, x) =
+    if span = 0.0 then ((t, x), (0, 0.0))
+    else
+      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
+      let n = Utils.clamp (int_of_float (floor (abs_float span /. dt0 +. 0.5))) 1 max_steps in
+      let dt = span /. float_of_int n in
+      let rec go n (t, x) = if n <= 0 then (t, x) else go (pred n) (step dHdp dHdq dt (t, x)) in
+      let t', x' = go n (t, x) in
+      ((t', x'), (n, abs_float dt))
 end
 module type COEFFICIENTS = sig val coeffs: (float * float) list end
 
@@ -113,4 +185,15 @@ module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module S
       (q1,p1) in
 
   (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
+
+  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
+  let advance dHdp dHdq dt0 span (t, x) =
+    if span = 0.0 then ((t, x), (0, 0.0))
+    else
+      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
+      let n = Utils.clamp (int_of_float (floor (abs_float span /. dt0 +. 0.5))) 1 max_steps in
+      let dt = span /. float_of_int n in
+      let rec go n (t, x) = if n <= 0 then (t, x) else go (pred n) (step dHdp dHdq dt (t, x)) in
+      let t', x' = go n (t, x) in
+      ((t', x'), (n, abs_float dt))
 end
