@@ -1,6 +1,6 @@
 (library
  (name gravlib)
- (libraries base cairo2 lablgtk3))
+ (libraries base cairo2 lablgtk3 sexplib))
 
 (env
   (dev
