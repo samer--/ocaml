@@ -60,6 +60,17 @@ The available systems are:
     binary-suns — 2 stars in tight orbit, 2 planets
     three-body — Stable figure-8 three-body orbit
 
+You can also load a system from a file with `--system-file PATH`. The file is
+an S-expression whose head is the system name and whose items are properties:
+`desc` sets the description, and each `body` needs `mass`, `pos` and `vel`
+with an optional `colour` in 0..1; uncoloured bodies take successive palette
+colours. For example:
+
+    (demo
+      (desc "a small binary system")
+      (body (mass 500.0) (pos 0.0 0.0) (vel 0.0 1.0))
+      (body (mass 200.0) (pos -3.0 0.0) (vel 0.0 -1.0) (colour 1.0 0.4 0.4)))
+
 ## Running from OCaml command line
 
 You might be able to get this working from an interactive top level, eg `ocaml`
