@@ -71,4 +71,3 @@ set it up, but you will have to edit it.
    - load system spec from file
    - adaptive step size for Runge-Kutta
    - adaptive step size for symplectic integrators (research needed)
-   - Use O(1) data structure for trails buffer
