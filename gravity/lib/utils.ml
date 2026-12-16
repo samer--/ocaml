@@ -67,7 +67,9 @@ let rec list_flip_fold2 f = function
   | []    -> fun _ s -> s
   | x::xs -> let ffxs = list_flip_fold2 f xs in
              let fx = f x in
-             fun (y::ys) s -> ffxs ys (fx y s)
+             fun ys s -> match ys with
+               | y::ys -> ffxs ys (fx y s)
+               | [] -> failwith "list_flip_fold2: unequal list lengths"
 
 let rec repeat n thunk =
   if n=0 then () else (thunk (); repeat (n-1) thunk)
