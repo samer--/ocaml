@@ -63,8 +63,8 @@ The available systems are:
 You can also load a system from a file with `--system-file PATH`. The file is
 an S-expression whose head is the system name and whose items are properties:
 `desc` sets the description, and each `body` needs `mass`, `pos` and `vel`
-with an optional `colour` in 0..1; uncoloured bodies take successive palette
-colours. For example:
+with an optional `colour`; uncoloured bodies get a system-assigned colour,
+unspecified and subject to change. For example:
 
     (demo
       (desc "a small binary system")

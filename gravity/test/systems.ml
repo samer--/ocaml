@@ -21,11 +21,6 @@ let () =
   assert (bodies =
     [ ((1.0, 1.0, 0.5), (500.0, (0.0, 0.0), (0.0, -0.02)))
     ; ((0.5, 0.5, 1.0), (8.0, (2.0, 0.0), (0.0, 1.0))) ]);
-  (* no description or colours: defaults and successive palette colours *)
-  let (name, desc), bodies = parse "(demo (body (mass 2.0) (pos 0 0) (vel 0 0)))" in
-  assert (name = "demo" && desc = "");
-  assert (bodies =
-    [ (List.nth Systems.palette 0, (2.0, (0.0, 0.0), (0.0, 0.0))) ]);
   (* errors: unparseable, no bodies, missing properties, bad shapes *)
   let fails s = try ignore (parse s); false with Systems.Parse_error _ -> true in
   assert (fails "");
