@@ -5,21 +5,18 @@ exception IgnoredKey
 
 module Trails = struct
   type point = Algebra.Float2D.t
-  type t = point list list (* per body, newest first *)
+  type t = int * point list list (* shared length, then per body an oldest-first trail *)
 
-  let max_len = 480 (* for motion trails *)
+  let max_len = 480
 
-  (* Add [point] to the newest-first [trail], dropping the oldest point when
-     the trail exceeds [max_len]. *)
-  let push max_len point trail =
-    let trail' = point :: trail in
-    if List.length trail' <= max_len then trail'
-    else List.rev (List.tl (List.rev trail'))
+  let empty n : t = (0, List.init n (fun _ -> []))
+  let add (points : point list) ((n, trails) : t) : t =
+    let trails' = List.map2 (fun p t -> t @ [p]) points trails in
+    if n < max_len then (n + 1, trails')
+    else (n, List.map List.tl trails')
 
-  let empty n : t = List.init n (fun _ -> [])
-  let add : point list -> t -> t = List.map2 (push max_len)
-  let iter2 (f : int -> 'a -> point list -> unit) : 'a list -> t -> unit =
-    List.iter2 (fun x points -> f (List.length points) x points)
+  let iter2 (f : int -> 'a -> point list -> unit) xs (n, trails) =
+    List.iter2 (fun x points -> f n x points) xs trails
 end
 
 type thrust_mode = Absolute | Tangential | Radial
@@ -125,11 +122,12 @@ let vector cr (sx, sy) (dx, dy) =
   Cairo.move_to cr sx sy;
   Cairo.line_to cr (sx +. dx) (sy +. dy)
 
-let trails cr _n colour points =
+let trails cr n colour points =
   let k_alpha = 0.65 /. float_of_int Trails.max_len in
+  let alpha0 = 0.75 -. k_alpha *. float_of_int n in
   Utils.cons_pairs points
   |> List.iteri (fun i ((x0,y0), (x1,y1)) ->
-      set_rgba cr colour (0.75 -. k_alpha *. float_of_int i);
+      set_rgba cr colour (alpha0 +. k_alpha *. float_of_int i);
       Cairo.move_to cr x0 y0;
       Cairo.line_to cr x1 y1;
       Cairo.stroke cr)

@@ -1,35 +1,24 @@
 open Gravlib
 
 let () =
-  let push = Nbodysim.Trails.push in
-  (* newest-first ordering *)
-  let t = push 4 (1.0, 0.0) [] in
-  assert (t = [(1.0, 0.0)]);
-  let t = push 4 (2.0, 0.0) t in
-  assert (t = [(2.0, 0.0); (1.0, 0.0)]);
-  (* capacity: the oldest points drop off as new ones arrive *)
-  let t =
-    List.fold_left (fun t i -> push 4 (float_of_int i, float_of_int i) t)
-      [] [0; 1; 2; 3; 4; 5]
-  in
-  assert (List.length t = 4);
-  assert (t = [(5.0, 5.0); (4.0, 4.0); (3.0, 3.0); (2.0, 2.0)]);
-  (* exactly at capacity keeps every point *)
-  let t = List.fold_left (fun t i -> push 2 (float_of_int i, 0.0) t) [] [0; 1] in
-  assert (t = [(1.0, 0.0); (0.0, 0.0)]);
-  (* zero capacity keeps nothing *)
-  assert (push 0 (1.0, 0.0) [] = []);
-  (* Trails.empty: one empty trail per body *)
-  assert (Nbodysim.Trails.empty 3 = [[]; []; []]);
-  (* Trails.add: zips the given points into the per-body trails *)
-  let trails = Nbodysim.Trails.add [(1.0, 0.0); (0.0, 1.0)] (Nbodysim.Trails.empty 2) in
-  assert (trails = [[(1.0, 0.0)]; [(0.0, 1.0)]]);
-  (* Trails.add caps each trail at the module maximum length *)
-  let long =
-    List.fold_left (fun tr _ -> Nbodysim.Trails.add [(1.0, 0.0)] tr)
-      (Nbodysim.Trails.empty 1) (List.init 481 Fun.id)
-  in
-  assert (List.length (List.hd long) = Nbodysim.Trails.max_len);
+  (* Trails.empty: zero length, one empty trail per body *)
+  assert (Nbodysim.Trails.empty 3 = (0, [[]; []; []]));
+  (* Trails.add: zips one point into each body's trail, chronologically *)
+  assert (Nbodysim.Trails.add [(1.0, 0.0); (0.0, 1.0)] (Nbodysim.Trails.empty 2)
+          = (1, [[(1.0, 0.0)]; [(0.0, 1.0)]]));
+  (* repeated adds keep chronological order in one body's trail *)
+  let add1 tr p = Nbodysim.Trails.add [(p, 0.0)] tr in
+  let _, t = List.fold_left add1 (Nbodysim.Trails.empty 1) [1.0; 2.0; 3.0] in
+  assert (t = [[(1.0, 0.0); (2.0, 0.0); (3.0, 0.0)]]);
+  (* at capacity the oldest points drop, the count holds at max_len *)
+  let pts = List.init (Nbodysim.Trails.max_len + 3) float_of_int in
+  let n, t = List.fold_left add1 (Nbodysim.Trails.empty 1) pts in
+  assert (n = Nbodysim.Trails.max_len);
+  let trail = List.hd t in
+  assert (List.length trail = Nbodysim.Trails.max_len);
+  assert (List.hd trail = (3.0, 0.0));
+  assert (List.nth trail (Nbodysim.Trails.max_len - 1)
+          = (float_of_int (Nbodysim.Trails.max_len + 2), 0.0));
   (* Utils.cons_pairs: consecutive overlapping pairs *)
   let cp = Gravlib.Utils.cons_pairs in
   assert (cp [(1.0, 0.0); (2.0, 0.0); (3.0, 0.0)]
