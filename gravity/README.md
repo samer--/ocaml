@@ -81,6 +81,15 @@ set it up, but you will have to edit it.
 
 ## To do
 
-   - load system spec from file
    - adaptive step size for Runge-Kutta
    - adaptive step size for symplectic integrators (research needed)
+   - Key to reload entire system from system file
+   - Colour assignment to facilitate large clouds
+   - Named bodies, print selected and reference in status line
+   - System file format extensions:
+        - Special velocities (circular, escape) and positions (lagrange points)
+        - Named colours
+        - Procedural generation of bodies
+        - Initial conditions for view (eg simulated key presses)
+        - Multiple systems per file, select by name
+        - System directory: load all files, select by system name
