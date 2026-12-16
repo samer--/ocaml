@@ -17,3 +17,7 @@
 (test
  (name pick)
  (libraries gravlib))
+
+(test
+ (name systems)
+ (libraries gravlib))

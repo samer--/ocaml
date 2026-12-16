@@ -113,9 +113,30 @@ let bench =
   Arg.(value & opt (some int) None & info ["bench"; "b"]
          ~doc ~docv:"ITERATIONS")
 
+let system_file =
+  let doc = "Load a system from a flat text file, overriding --system; \
+             see the README for the format." in
+  Arg.(value & opt (some string) None & info ["system-file"] ~doc ~docv:"PATH")
+
 (* ---- Main ---- *)
 
-let run (system, system_name) integrator_name fps0 softness bench_iters =
+let load_system_file path =
+  let contents =
+    let ic = open_in path in
+    let s = really_input_string ic (in_channel_length ic) in
+    close_in ic; s
+  in
+  try
+    let (name, _), bodies = Systems.parse contents in
+    (bodies, if name = "" then Filename.basename path else name)
+  with
+  | Systems.Parse_error m -> Printf.eprintf "%s: %s\n" path m; exit 1
+  | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
+
+let run (system, system_name) integrator_name fps0 softness bench_iters file_path =
+  let system, system_name =
+    match file_path with Some p -> load_system_file p | None -> system, system_name
+  in
   let open Utils in
   let (module Integrator) =
     fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
@@ -165,10 +186,11 @@ let cmd =
         `P "$(b,gravity --system sun-planet-moons --integrator verlet)";
         `P "$(b,gravity -s three-body -i sym4 --fps 50 --softness 0.002)";
         `P "$(b,gravity -s binary-suns --bench 1000)";
+        `P "$(b,gravity --system-file my-system.txt -i sym4)";
         `S Manpage.s_bugs;
         `P "Report bugs at https://github.com/samer--/ocaml/issues" ]
   in
   let info = Cmd.info "gravity" ~version:"2.0" ~doc ~sdocs ~exits ~man in
-  Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench)
+  Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench $ system_file)
 
 let () = if not !Sys.interactive then exit (Cmd.eval cmd) else ()

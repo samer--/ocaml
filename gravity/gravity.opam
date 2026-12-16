@@ -17,6 +17,7 @@ depends: [
   "cmdliner"
   "lablgtk3"
   "cairo2"
+  "sexplib"
   "odoc" {with-doc}
 ]
 build: [
