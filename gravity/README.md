@@ -71,6 +71,9 @@ colours. For example:
       (body (mass 500.0) (pos 0.0 0.0) (vel 0.0 1.0))
       (body (mass 200.0) (pos -3.0 0.0) (vel 0.0 -1.0) (colour 1.0 0.4 0.4)))
 
+A complete example is checked in as `examples/sun-two-planets-moons.sexp`
+(the same system as the built-in of that name).
+
 ## Running from OCaml command line
 
 You might be able to get this working from an interactive top level, eg `ocaml`
