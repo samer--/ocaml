@@ -45,4 +45,10 @@ let () =
      radius scaled into world units, as the button handler does *)
   let qr = [ (1.0, 0.0); (0.0, 1.0) ] in
   assert (pb 7.5 qr (wp (400.0, 300.0) 2.0 (Float.pi /. 2.0) (0.0, 0.0) (400.0, 298.0)) = Some 0);
-  assert (pb 7.5 qr (wp (400.0, 300.0) 2.0 (Float.pi /. 2.0) (0.0, 0.0) (398.0, 300.0)) = Some 1)
+  assert (pb 7.5 qr (wp (400.0, 300.0) 2.0 (Float.pi /. 2.0) (0.0, 0.0) (398.0, 300.0)) = Some 1);
+  (* scroll zoom: the identity delta, inverting the delta, and the clamps *)
+  let zoom = Nbodysim.zoom in
+  assert (zoom 80.0 0.0 = 80.0);
+  assert (close (zoom (zoom 80.0 0.3) (-0.3)) 80.0);
+  assert (zoom 100.0 (-200.0) = Nbodysim.min_kx);
+  assert (zoom 100000.0 100.0 = Nbodysim.max_kx)
