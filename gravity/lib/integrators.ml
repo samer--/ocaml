@@ -108,12 +108,24 @@ end
 *)
 
 (* guard against extreme seeds: at most this many substeps per advance *)
-let max_steps = 100_000
+
+module IntegratorTools = functor (V:VECTOR with module Scalar = Float) -> struct
+  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
+  let max_steps = 100_000
+
+  let advance_by_equal_steps step dt0 span s =
+    if span = 0.0 then (s, (0, 0.0))
+    else
+      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
+      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
+      let dt = span /. float_of_int n in
+      Utils.iterate n (step dt) s, (n, abs_float dt)
+end
 
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
-  module V = V
   open VectorOps (V)
   open ScalarOps (Scalar)
+  open IntegratorTools (V)
 
   let step dHdp dHdq dt (t,(q,p)) =
 		let d2 = 0.5*dt in
@@ -122,16 +134,7 @@ module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Fl
     let p2 = p1 <-> d2 *> dHdq (q2,p1) in
     (t + dt, (q2,p2))
 
-  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
-  let advance dHdp dHdq dt0 span (t, x) =
-    if span = 0.0 then ((t, x), (0, 0.0))
-    else
-      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
-      let dt = span /. float_of_int n in
-      let rec go n (t, x) = if n <= 0 then (t, x) else go (pred n) (step dHdp dHdq dt (t, x)) in
-      let t', x' = go n (t, x) in
-      ((t', x'), (n, abs_float dt))
+  let advance dHdp dHdq = advance_by_equal_steps (step dHdp dHdq)
 end
 module type COEFFICIENTS = sig val coeffs: (float * float) list end
 
@@ -174,26 +177,17 @@ module Sym6 = struct
 end
 
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
-  module V = V
   open VectorOps (V)
   open ScalarOps (Scalar)
+  open IntegratorTools (V)
 
   let step dHdp dHdq dt (t,(q,p)) =
     let kick_drift (q,p) (c,d) =
       let p1 = p  <-> (d*dt) *> dHdq (q,p) in
       let q1 = q  <+> (c*dt) *> dHdp (q,p1) in
-      (q1,p1) in
+      (q1,p1)
+    in
+    (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
 
-  (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
-
-  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
-  let advance dHdp dHdq dt0 span (t, x) =
-    if span = 0.0 then ((t, x), (0, 0.0))
-    else
-      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
-      let dt = span /. float_of_int n in
-      let rec go n (t, x) = if n <= 0 then (t, x) else go (pred n) (step dHdp dHdq dt (t, x)) in
-      let t', x' = go n (t, x) in
-      ((t', x'), (n, abs_float dt))
+  let advance dHdp dHdq = advance_by_equal_steps (step dHdp dHdq)
 end
