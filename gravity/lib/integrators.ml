@@ -15,6 +15,21 @@ module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   val advance: (c -> V.t) -> (c -> V.t) -> s -> s -> s*c -> (s*c) * (int * s)
 end
 
+module IntegratorTools = functor (V:VECTOR with module Scalar = Float) -> struct
+  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
+  let max_steps = 10_000
+
+  let advance_by_equal_steps step dt0 span s =
+    (* [dt0] is the absolute value of the step, not a signed value for handling reversed time.
+       Backwards stepping is handled b y giving a negative [span]. *)
+    if span = 0.0 then (s, (0, 0.0))
+    else
+      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
+      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
+      let dt = span /. float_of_int n in
+      Utils.iterate n (step dt) s, (n, abs_float dt)
+end
+
 module RungeKutta (V: VECTOR) = struct
   (** Runge-Kutta integrator, 4th order
    *  Works for any vector space.
@@ -39,13 +54,13 @@ end
 (* Adaptive step-size Runge-Kutta over any float-scalared vector space,
    using the Bogacki-Shampine 2(3) embedded pair: a 3rd order solution
    with a 2nd order error estimate and error-controlled step sizes. *)
-module AdaptiveRK (W: VECTOR with module Scalar = Float) = struct
-  open VectorOps (W)
+module AdaptiveRK (V: VECTOR with module Scalar = Float) = struct
+  open VectorOps (V)
 
   let safety = 0.9
   let atol = 1.0e-6
   let rtol = 1.0e-6
-  let max_steps = 100_000
+  let max_steps = 10_000
 
   let norm v = sqrt (v <*> v)
 
@@ -60,28 +75,23 @@ module AdaptiveRK (W: VECTOR with module Scalar = Float) = struct
     let y2 = x <+> h *> ((7.0 /. 24.0) *> k1 <+> (1.0 /. 4.0) *> k2 <+> (1.0 /. 3.0) *> k3 <+> (1.0 /. 8.0) *> k4) in
     (y3, y2)
 
-  let advance f dt0 span (t0, x0) =
-    let dir = if span < 0.0 then -1.0 else 1.0 in
+  let step f h (t,x) = (t +. h), fst (stage f h (t, x))
+
+  let advance f dt0 span (t0, x0) : ((s * v) * (int * s)) =
     let tend = t0 +. span in
-    let dt = ref (if dt0 > 0.0 then dt0 else if span = 0.0 then 0.0 else abs_float span /. 32.0) in
-    let t = ref t0 and x = ref x0 and n = ref 0 in
-    let past_end () = if dir > 0.0 then !t >= tend else !t <= tend in
-    while not (past_end ()) && !n < max_steps do
-      let h = min !dt (abs_float (tend -. !t)) in
-      let y3, y2 = stage f (dir *. h) (!t, !x) in
-      let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
-      (* error control: on success the next step is the suggestion, on
-         failure the same step is retried with the (smaller) suggestion *)
-      let factor = Utils.clamp 0.2 6.0 (safety *. (err ** (-1.0 /. 3.0))) in
-      if err <= 1.0 then begin
-        t := !t +. dir *. h;
-        x := y3;
-        incr n;
-        dt := factor *. !dt
-      end else
-        dt := factor *. !dt
-    done;
-    ((!t, !x), (!n, !dt))
+    let dir, past_end = if span >= 0.0 then (1.0, (<=) tend) else (-1.0, (>=) tend) in
+    let rec aux dt (t, x, n) =
+      if past_end t || n >= max_steps then (t, x), (n, dt)
+      else
+        let h = dir *. min dt (abs_float (tend -. t)) in
+        let y3, y2 = stage f h (t, x) in
+        let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
+        (* error control: on success the next step is the suggestion, on
+           failure the same step is retried with the (smaller) suggestion *)
+        (if err <= 1.0 then (t +. h, y3, n + 1) else (t, x, n))
+        |> aux (Utils.clamp 0.2 6. (safety *. (err ** (-1. /. 3.))) *. dt)
+    in
+    (t0, x0, 0) |> aux (if dt0 > 0.0 then dt0 else if span = 0.0 then 0.0 else abs_float span /. 32.0)
 end
 
 module HamiltonianRungeKutta: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
@@ -108,19 +118,6 @@ end
 *)
 
 (* guard against extreme seeds: at most this many substeps per advance *)
-
-module IntegratorTools = functor (V:VECTOR with module Scalar = Float) -> struct
-  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
-  let max_steps = 100_000
-
-  let advance_by_equal_steps step dt0 span s =
-    if span = 0.0 then (s, (0, 0.0))
-    else
-      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
-      let dt = span /. float_of_int n in
-      Utils.iterate n (step dt) s, (n, abs_float dt)
-end
 
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
