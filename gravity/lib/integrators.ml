@@ -15,13 +15,14 @@ module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   val advance: (c -> V.t) -> (c -> V.t) -> s -> s -> s*c -> (s*c) * (int * s)
 end
 
-module IntegratorTools = functor (V:VECTOR with module Scalar = Float) -> struct
-  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
+module EqualStepsController = functor (V:VECTOR with module Scalar = Float) -> struct
+  (* guard against extreme seeds: at most this many substeps per advance *)
   let max_steps = 10_000
 
-  let advance_by_equal_steps step dt0 span s =
+  (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
+  let advance step dt0 span s =
     (* [dt0] is the absolute value of the step, not a signed value for handling reversed time.
-       Backwards stepping is handled b y giving a negative [span]. *)
+       Backwards stepping is handled by giving a negative [span]. *)
     if span = 0.0 then (s, (0, 0.0))
     else
       let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
@@ -30,7 +31,7 @@ module IntegratorTools = functor (V:VECTOR with module Scalar = Float) -> struct
       Utils.iterate n (step dt) s, (n, abs_float dt)
 end
 
-module RungeKutta (V: VECTOR) = struct
+module RungeKutta4 (V: VECTOR) = struct
   (** Runge-Kutta integrator, 4th order
    *  Works for any vector space.
    *)
@@ -54,7 +55,7 @@ end
 (* Adaptive step-size Runge-Kutta over any float-scalared vector space,
    using the Bogacki-Shampine 2(3) embedded pair: a 3rd order solution
    with a 2nd order error estimate and error-controlled step sizes. *)
-module AdaptiveRK (V: VECTOR with module Scalar = Float) = struct
+module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
   open VectorOps (V)
 
   let safety = 0.9
@@ -96,8 +97,8 @@ end
 
 module HamiltonianRungeKutta: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
-  module RK = RungeKutta (VSum (V) (V))
-  module ARK = AdaptiveRK (VSum (V) (V))
+  module RK = RungeKutta4 (VSum (V) (V))
+  module ARK = BogackiShampine32 (VSum (V) (V))
 
   let step dHdp dHdq dt (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
@@ -117,12 +118,11 @@ end
   https://github.com/yl3dy/nbody_playground/blob/master/nbody_sim/engines/naive.py
 *)
 
-(* guard against extreme seeds: at most this many substeps per advance *)
 
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
   open ScalarOps (Scalar)
-  open IntegratorTools (V)
+  open EqualStepsController (V)
 
   let step dHdp dHdq dt (t,(q,p)) =
 		let d2 = 0.5*dt in
@@ -131,7 +131,7 @@ module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Fl
     let p2 = p1 <-> d2 *> dHdq (q2,p1) in
     (t + dt, (q2,p2))
 
-  let advance dHdp dHdq = advance_by_equal_steps (step dHdp dHdq)
+  let advance dHdp dHdq = advance (step dHdp dHdq)
 end
 module type COEFFICIENTS = sig val coeffs: (float * float) list end
 
@@ -176,7 +176,7 @@ end
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
   open ScalarOps (Scalar)
-  open IntegratorTools (V)
+  open EqualStepsController (V)
 
   let step dHdp dHdq dt (t,(q,p)) =
     let kick_drift (q,p) (c,d) =
@@ -186,5 +186,5 @@ module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module S
     in
     (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
 
-  let advance dHdp dHdq = advance_by_equal_steps (step dHdp dHdq)
+  let advance dHdp dHdq = advance (step dHdp dHdq)
 end

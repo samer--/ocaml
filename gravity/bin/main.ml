@@ -122,6 +122,7 @@ let system_file =
 
 let load_system_file path =
   let contents =
+    Format.printf "Loading system from %s..." path;
     let ic = open_in path in
     let s = really_input_string ic (in_channel_length ic) in
     close_in ic; s
@@ -133,18 +134,18 @@ let load_system_file path =
   | Systems.Parse_error m -> Printf.eprintf "%s: %s\n" path m; exit 1
   | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
 
-let run (system, system_name) integrator_name fps0 softness bench_iters file_path =
-  let system, system_name =
-    match file_path with Some p -> load_system_file p | None -> system, system_name
-  in
-  let open Utils in
+let run sys integrator_name fps0 softness bench_iters file_path =
+  let system, system_name = Option.fold ~none:sys ~some:load_system_file file_path in
   let (module Integrator) =
     fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
   in
   let module GravSim = Gravity.Sim2D (Integrator) in
-  let colours, bodies = unzip system in
+  let colours, bodies = Utils.unzip system in
   let masses = List.map (fun (m,_,_) -> m) bodies in
   let sys = GravSim.system softness bodies in
+
+  Format.printf "\nRunning system '%s' (%d bodies).\n" system_name (List.length system);
+  Format.printf "Using integrator '%s'.\n%!" integrator_name;
 
   match bench_iters with
   | Some num_iter ->
@@ -159,7 +160,7 @@ let run (system, system_name) integrator_name fps0 softness bench_iters file_pat
       st'
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = ignore (iterate num_iter step (0.0, s0)) in
+    let run () = ignore (Utils.iterate num_iter step (0.0, s0)) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     let open Gtktools in
