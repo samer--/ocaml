@@ -72,7 +72,7 @@ module AdaptiveRK (W: VECTOR with module Scalar = Float) = struct
       let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
       (* error control: on success the next step is the suggestion, on
          failure the same step is retried with the (smaller) suggestion *)
-      let factor = Utils.clamp (safety *. (err ** (-1.0 /. 3.0))) 0.2 6.0 in
+      let factor = Utils.clamp 0.2 6.0 (safety *. (err ** (-1.0 /. 3.0))) in
       if err <= 1.0 then begin
         t := !t +. dir *. h;
         x := y3;
@@ -127,7 +127,7 @@ module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Fl
     if span = 0.0 then ((t, x), (0, 0.0))
     else
       let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = Utils.clamp (int_of_float (floor (abs_float span /. dt0 +. 0.5))) 1 max_steps in
+      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
       let dt = span /. float_of_int n in
       let rec go n (t, x) = if n <= 0 then (t, x) else go (pred n) (step dHdp dHdq dt (t, x)) in
       let t', x' = go n (t, x) in
@@ -191,7 +191,7 @@ module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module S
     if span = 0.0 then ((t, x), (0, 0.0))
     else
       let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = Utils.clamp (int_of_float (floor (abs_float span /. dt0 +. 0.5))) 1 max_steps in
+      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
       let dt = span /. float_of_int n in
       let rec go n (t, x) = if n <= 0 then (t, x) else go (pred n) (step dHdp dHdq dt (t, x)) in
       let t', x' = go n (t, x) in
