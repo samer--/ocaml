@@ -22,8 +22,8 @@ end
 type thrust_mode = Absolute | Tangential | Radial
 
 type 's state = { kx: float (* spatial zoom factor *)
-                ; dt: float (* step-size seed for the frame's advance *)
-                ; n_steps: int (* steps taken in the last frame *)
+                ; kt: float (* simulated seconds per real second *)
+                ; abs_dt: float (* step-size seed for the frame's advance *)
                 ; spf_target: float (* target simulated seconds per frame *)
                 ; spf_actual: float (* actual seconds per frame *)
                 ; ds: float * 's (* simulated time and coordinates *)
@@ -173,7 +173,7 @@ let view_spec s =
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
 
 
-let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
+let gtk_system (energy_of_state, advance, s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
   let nbodies = List.length masses in
@@ -186,8 +186,8 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
   (* the frame budget is the span of simulated time per frame; the seed
      is the suggested step size carried over from the last advance *)
   let scale_rate factor s = { s with spf_target = s.spf_target *. factor } in
-  let scale_grain factor s = { s with dt = s.dt /. factor } in
-  let scale_time factor s = { s with spf_target = s.spf_target *. factor } in
+  let scale_grain factor s = { s with abs_dt = s.abs_dt /. factor } in
+  let scale_time factor s = { s with kt = s.kt *. factor } in
   let add_impulse k s (t, (qs, ps)) =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
@@ -208,7 +208,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     ; (Char.code ']', "]",  "finer integration (smaller time step)", scale_grain 2.0)
     ; (Char.code '+', "+",  "speed up simulated time", scale_time 1.25)
     ; (Char.code '_', "_",  "slow down simulated time", scale_time 0.8)
-    ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(~-.(s.dt))})
+    ; (Char.code 'r', "r",  "reverse time", fun s -> {s with kt=(~-.(s.kt))})
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities",
@@ -312,37 +312,42 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
         vector cr q_sel ((pixel *. thrust_len st.thrust_steps) *> uvec);
         Cairo.stroke cr));
 
-    (* Status bar *)
-    Cairo.select_font_face cr "Menlo";
-    let energy = energy_of_state s0 in
-    let t_now = get_time () in
-    let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
-    let fps = 1. /. spf_actual in
-    let avg_dt_ms = if st.n_steps > 0 then 1000.0 *. st.spf_target /. float_of_int st.n_steps else 0.0 in
-    let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
-    let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d AVG DT: %.3f ms, THRUST:%3d° %s MAG %d %s"
-                  t0 energy fps (1.0 /. st.spf_target) st.n_steps avg_dt_ms
-                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
+    let draw_status n_steps span =
+      Cairo.select_font_face cr "Menlo";
+      let energy = energy_of_state s0 in
+      let t_now = get_time () in
+      let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
+      let fps = 1. /. spf_actual in
+      let avg_dt_ms = if n_steps > 0 then 1000.0 *. span /. float_of_int n_steps else 0.0 in
+      let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
+      let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
+      let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d AVG DT: %.3f ms, THRUST:%3d° %s MAG %d %s"
+                    t0 energy fps (1.0 /. st.spf_target) n_steps avg_dt_ms
+                    thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
+      in
+      Cairo.set_source_rgb cr 0.9 0.9 0.9;
+      Cairo.move_to cr 8. (height -. 8.);
+      Cairo.set_font_size cr 13.;
+      Cairo.show_text cr text;
+      t_now, spf_actual
     in
-    Cairo.set_source_rgb cr 0.9 0.9 0.9;
-    Cairo.move_to cr 8. (height -. 8.);
-    Cairo.set_font_size cr 13.;
-    Cairo.show_text cr text;
+
     if st.show_help then begin
       draw_help (width,height) cr;
+      let t_now, spf_actual = draw_status 0 0.0 in
       { st with t_last=t_now; spf_actual }
-    end else
+    end else begin
       let to_frame = if st.relative_trails then relative_point uphi origin else Fun.id in
       let trails = Option.map (Trails.add (List.map to_frame qs)) st.trails in
       (* the per-frame budget is the signed span; the step seed carries over *)
-      let span = if st.dt < 0.0 then -.st.spf_target else st.spf_target in
-      let dt0 = if st.dt = 0.0 then abs_float span /. 32.0 else abs_float st.dt in
-      let thruster sign f ds = f (add_impulse (sign *. (span /. 32.0)) st ds) in
+      let span = st.kt *. st.spf_target in
+      let dt0 = if st.abs_dt = 0.0 then Float.abs span /. 32.0 else st.abs_dt in
+      let thruster sign f ds = f (add_impulse (sign *. span) st ds) in
       let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt0 span) in
-      let (t', ds'), (n_steps, dt_next) = advance' st.ds in
-      let dt = if st.dt < 0.0 then -.dt_next else dt_next in
-      { st with ds=(t', ds'); n_steps; dt; trails; t_last=t_now; spf_actual}
+      let ds, (n_steps, abs_dt) = advance' st.ds in
+      let t_now, spf_actual = draw_status n_steps span in
+      { st with ds; abs_dt; trails; t_last=t_now; spf_actual}
+    end
   in
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
@@ -384,8 +389,7 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     | `LEFT | `RIGHT -> s, true
   in
 
-  let n_steps = 32 in
-  ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
+  ( { abs_dt=spf/.32.0; kt=1.0; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; size=(0.,0.) },
@@ -394,6 +398,3 @@ let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
     [ Gtktools.link (fun cs -> cs#key_press) key_press
     ; Gtktools.link (fun cs -> cs#button_press) button_press
     ; Gtktools.link (fun cs -> cs#scroll) scroll_press ])
-  (* end of state_machine *)
-
-let gtk_system spf colours masses def = state_machine def masses colours spf (get_time ()  +. 0.5)

@@ -137,14 +137,15 @@ let load_system_file path =
   | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
 
 let run sys integrator_name fps0 softness bench_iters file_path =
+  let open Utils in
   let system, system_name = Option.fold ~none:sys ~some:load_system_file file_path in
   let (module Integrator) =
     fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
   in
   let module GravSim = Gravity.Sim2D (Integrator) in
-  let colours, bodies = Utils.unzip system in
+  let colours, bodies = unzip system in
   let masses = List.map (fun (m,_,_) -> m) bodies in
-  let sys = GravSim.system softness bodies in
+  let grav = GravSim.system softness bodies in
 
   Format.printf "\nRunning system '%s' (%d bodies).\n" system_name (List.length system);
   Format.printf "Using integrator '%s'.\n%!" integrator_name;
@@ -152,7 +153,7 @@ let run sys integrator_name fps0 softness bench_iters file_path =
   match bench_iters with
   | Some num_iter ->
     let open Core_bench in
-    let energy_of_state, advance, s0 = sys in
+    let energy_of_state, advance, s0 = grav in
     let span = 1.0 /. fps0 in
     let dt0 = ref (span /. 32.0) in
     let step st =
@@ -162,12 +163,11 @@ let run sys integrator_name fps0 softness bench_iters file_path =
       st'
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = ignore (Utils.iterate num_iter step (0.0, s0)) in
+    let run () = ignore (iterate num_iter step (0.0, s0)) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
-    let open Gtktools in
-    with_system setup_pixmap_backing animate_with_loop
-                (Nbodysim.gtk_system (1.0 /. fps0) colours masses sys)
+    Nbodysim.gtk_system grav masses colours (1.0 /. fps0) (get_time () +. 0.5)
+    |> Gtktools.(with_system setup_pixmap_backing animate_with_loop)
 
 let cmd =
   let doc = "Gravitational motion simulator with symbolic equation derivation." in
