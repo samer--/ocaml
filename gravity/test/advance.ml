@@ -16,7 +16,7 @@ let () =
   let near a b = abs_float (a -. b) < 1.0e-9 in
 
   (* --- the adaptive Runge-Kutta pair covers its span exactly --- *)
-  let module ARK = Integrators.HamiltonianRungeKutta (V) in
+  let module ARK = Integrators.HamiltonianARK3_2 (V) in
   let (t1, x1), (n_steps, dt_next) = ARK.advance dHdp dHdq 0.0 3.0 (0.0, x0) in
   assert (near t1 3.0);
   assert (n_steps > 0 && dt_next > 0.0);

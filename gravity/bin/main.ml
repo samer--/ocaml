@@ -67,7 +67,9 @@ let systems =
 (* ---- Integrators ---- *)
 
 let integrators : ((module INTEGRATOR) * (string * string)) list =
-  [ (module HamiltonianRungeKutta), ("rk4",    "Runge-Kutta 4th order (not symplectic)")
+  [ (module HamiltonianRK4),        ("rk4",    "Runge-Kutta 4th order (not symplectic)")
+  ; (module HamiltonianRK3),        ("rk3",    "Runge-Kutta 3rd order (not symplectic)")
+  ; (module HamiltonianARK3_2),     ("ark32",  "Runge-Kutta 3rd order (not symplectic)")
   ; (module HamiltonianVerlet),     ("verlet", "Hamiltonian Verlet (symplectic, 2nd order)")
   ; (module Symplectic (Sym2)),     ("sym2",   "Symplectic 2nd order (Yoshida)")
   ; (module Symplectic (Sym3)),     ("sym3",   "Symplectic 3rd order (Yoshida)")

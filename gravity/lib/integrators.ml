@@ -1,4 +1,5 @@
 open Algebra
+open Utils
 
 module VecTypes (V: VECTOR) = struct
   type c = V.t * V.t
@@ -17,7 +18,7 @@ end
 
 module EqualStepsController = functor (V:VECTOR with module Scalar = Float) -> struct
   (* guard against extreme seeds: at most this many substeps per advance *)
-  let max_steps = 10_000
+  let max_steps = 4_000
 
   (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
   let advance step dt0 span s =
@@ -26,9 +27,9 @@ module EqualStepsController = functor (V:VECTOR with module Scalar = Float) -> s
     if span = 0.0 then (s, (0, 0.0))
     else
       let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = Utils.clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
+      let n = clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
       let dt = span /. float_of_int n in
-      Utils.iterate n (step dt) s, (n, abs_float dt)
+      iterate n (step dt) s, (n, abs_float dt)
 end
 
 module RungeKutta4 (V: VECTOR) = struct
@@ -61,7 +62,7 @@ module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
   let safety = 0.9
   let atol = 1.0e-6
   let rtol = 1.0e-6
-  let max_steps = 10_000
+  let max_steps = 1_000
 
   let norm v = sqrt (v <*> v)
 
@@ -90,15 +91,38 @@ module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
         (* error control: on success the next step is the suggestion, on
            failure the same step is retried with the (smaller) suggestion *)
         (if err <= 1.0 then (t +. h, y3, n + 1) else (t, x, n))
-        |> aux (Utils.clamp 0.2 6. (safety *. (err ** (-1. /. 3.))) *. dt)
+        |> aux (clamp 0.2 6. (safety *. (err ** (-1. /. 3.))) *. dt)
     in
     (t0, x0, 0) |> aux (if dt0 > 0.0 then dt0 else if span = 0.0 then 0.0 else abs_float span /. 32.0)
 end
 
-module HamiltonianRungeKutta: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
+module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = RungeKutta4 (VSum (V) (V))
-  module ARK = BogackiShampine32 (VSum (V) (V))
+  open EqualStepsController (V)
+
+  let step dHdp dHdq dt (t,x) =
+    let f _ x = (dHdp x, V.negV (dHdq x)) in
+    RK.step f dt (t,x)
+
+  let advance dHdp dHdq = advance (step dHdp dHdq)
+end
+
+module HamiltonianRK3: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
+  module V = V
+  module RK = BogackiShampine32 (VSum (V) (V))
+  open EqualStepsController (V)
+
+  let step dHdp dHdq dt (t,x) =
+    let f _ x = (dHdp x, V.negV (dHdq x)) in
+    RK.step f dt (t,x)
+
+  let advance dHdp dHdq = advance (step dHdp dHdq)
+end
+
+module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
+  module V = V
+  module RK = BogackiShampine32 (VSum (V) (V))
 
   let step dHdp dHdq dt (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
@@ -106,7 +130,7 @@ module HamiltonianRungeKutta: INTEGRATOR = functor (V: VECTOR with module Scalar
 
   let advance dHdp dHdq dt0 span (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
-    ARK.advance f dt0 span (t,x)
+    RK.advance f dt0 span (t,x)
 end
 
 (*
@@ -136,7 +160,7 @@ end
 module type COEFFICIENTS = sig val coeffs: (float * float) list end
 
 
-let divl (y:float): float list -> float list = List.map (Utils.divby y)
+let divl (y:float): float list -> float list = List.map (divby y)
 
 module Sym2 = struct let coeffs = [1.0,0.5; 0.0,0.5] end
 module Sym3 = struct
@@ -170,7 +194,7 @@ module Sym6 = struct
     (* each stage of weight w is kick w/2, drift w, kick w/2; adjacent
        half-kicks merge into (wi + wi+1) / 2. *)
     let mean (a, b) = (a +. b) /. 2.0 in
-    List.(0.0 :: wsz |> Utils.cons_pairs |> map mean |> combine wsz)
+    List.(0.0 :: wsz |> cons_pairs |> map mean |> combine wsz)
 end
 
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
