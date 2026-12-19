@@ -16,7 +16,7 @@ module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   val advance: (c -> V.t) -> (c -> V.t) -> s -> s -> s*c -> (s*c) * (int * s)
 end
 
-module EqualStepsController = functor (V:VECTOR with module Scalar = Float) -> struct
+module EqualStepsController = struct
   (* guard against extreme seeds: at most this many substeps per advance *)
   let max_steps = 4_000
 
@@ -100,7 +100,7 @@ end
 module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = RungeKutta4 (VSum (V) (V))
-  open EqualStepsController (V)
+  open EqualStepsController
 
   let step dHdp dHdq dt (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
@@ -135,7 +135,7 @@ end
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
   open ScalarOps (Scalar)
-  open EqualStepsController (V)
+  open EqualStepsController
 
   let step dHdp dHdq dt (t,(q,p)) =
 		let d2 = 0.5*dt in
@@ -189,7 +189,7 @@ end
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
   open ScalarOps (Scalar)
-  open EqualStepsController (V)
+  open EqualStepsController
 
   let step dHdp dHdq dt (t,(q,p)) =
     let kick_drift (q,p) (c,d) =
