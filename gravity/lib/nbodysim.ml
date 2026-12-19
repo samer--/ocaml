@@ -321,7 +321,7 @@ let gtk_system (energy_of_state, advance, s0) masses colours spf t_start =
       let avg_dt_ms = if n_steps > 0 then 1000.0 *. span /. float_of_int n_steps else 0.0 in
       let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
       let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-      let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d AVG DT: %.3f ms, THRUST:%3d° %s MAG %d %s"
+      let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d AVG DT: %7.3f ms, THRUST:%3d° %s MAG %d %s"
                     t0 energy fps (1.0 /. st.spf_target) n_steps avg_dt_ms
                     thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
       in

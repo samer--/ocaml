@@ -60,8 +60,8 @@ module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
   open VectorOps (V)
 
   let safety = 0.9
-  let atol = 1.0e-6
-  let rtol = 1.0e-6
+  let atol = 1.0e-7
+  let rtol = 1.0e-7
   let max_steps = 1_000
 
   let norm v = sqrt (v <*> v)
@@ -69,48 +69,37 @@ module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
   (* one Bogacki-Shampine step of size h: the 3rd order solution y3 and
      the embedded 2nd order estimate y2 *)
   let stage f h (t, x) =
+    let h2 = h /. 2. and h34 = 3. *. h /. 4. in
     let k1 = f t x in
-    let k2 = f (t +. h /. 2.0) (x <+> (h /. 2.0) *> k1) in
-    let k3 = f (t +. 3.0 *. h /. 4.0) (x <+> (3.0 *. h /. 4.0) *> k2) in
-    let y3 = x <+> h *> ((2.0 /. 9.0) *> k1 <+> (1.0 /. 3.0) *> k2 <+> (4.0 /. 9.0) *> k3) in
+    let k2 = f (t +. h2) (x <+> h2 *> k1) in
+    let k3 = f (t +. h34) (x <+> h34 *> k2) in
+    let y3 = x <+> (h /. 9.) *> (2. *> k1 <+> 3. *> k2 <+> 4. *> k3) in
     let k4 = f (t +. h) y3 in
-    let y2 = x <+> h *> ((7.0 /. 24.0) *> k1 <+> (1.0 /. 4.0) *> k2 <+> (1.0 /. 3.0) *> k3 <+> (1.0 /. 8.0) *> k4) in
+    let y2 = x <+> (h /. 24.) *> (7. *> k1 <+> 6. *> k2 <+> 8. *> k3 <+> 3. *> k4) in
     (y3, y2)
-
-  let step f h (t,x) = (t +. h), fst (stage f h (t, x))
 
   let advance f dt0 span (t0, x0) : ((s * v) * (int * s)) =
     let tend = t0 +. span in
     let dir, past_end = if span >= 0.0 then (1.0, (<=) tend) else (-1.0, (>=) tend) in
-    let rec aux dt (t, x, n) =
+    let rec walk dt (t, x, n) =
       if past_end t || n >= max_steps then (t, x), (n, dt)
       else
-        let h = dir *. min dt (abs_float (tend -. t)) in
-        let y3, y2 = stage f h (t, x) in
-        let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
-        (* error control: on success the next step is the suggestion, on
-           failure the same step is retried with the (smaller) suggestion *)
-        (if err <= 1.0 then (t +. h, y3, n + 1) else (t, x, n))
-        |> aux (clamp 0.2 6. (safety *. (err ** (-1. /. 3.))) *. dt)
+        let rec step dt =
+          let h = dir *. dt in
+          let y3, y2 = stage f h (t, x) in
+          let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
+          (* Format.printf "t = %f | dt = %f | err = %f\r%!" t0 dt err; *)
+          let dt' = clamp 0.2 6. (safety *. (err ** (-1. /. 3.))) *. dt in
+          if err > 1. then step dt' else walk dt' (t +. h, y3, n + 1)
+        in
+        step (min dt (abs_float (tend -. t)))
     in
-    (t0, x0, 0) |> aux (if dt0 > 0.0 then dt0 else if span = 0.0 then 0.0 else abs_float span /. 32.0)
+    (t0, x0, 0) |> walk (if dt0 > 0.0 then dt0 else if span = 0.0 then 0.0 else abs_float span /. 32.0)
 end
 
 module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = RungeKutta4 (VSum (V) (V))
-  open EqualStepsController (V)
-
-  let step dHdp dHdq dt (t,x) =
-    let f _ x = (dHdp x, V.negV (dHdq x)) in
-    RK.step f dt (t,x)
-
-  let advance dHdp dHdq = advance (step dHdp dHdq)
-end
-
-module HamiltonianRK3: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
-  module V = V
-  module RK = BogackiShampine32 (VSum (V) (V))
   open EqualStepsController (V)
 
   let step dHdp dHdq dt (t,x) =
@@ -126,7 +115,7 @@ module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = F
 
   let step dHdp dHdq dt (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
-    RK.step f dt (t,x)
+    fst (RK.advance f (abs_float dt) dt (t,x))
 
   let advance dHdp dHdq dt0 span (t,x) =
     let f _ x = (dHdp x, V.negV (dHdq x)) in
