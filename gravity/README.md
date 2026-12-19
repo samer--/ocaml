@@ -85,6 +85,8 @@ set it up, but you will have to edit it.
    - Key to reload entire system from system file
    - Colour assignment to facilitate large clouds
    - Named bodies, print selected and reference in status line
+   - Include thrust force in integration as extra dH/dq term 
+   - Abstract integrator controller including key bindings for step size/rate control
    - System file format extensions:
         - Special velocities (circular, escape) and positions (lagrange points)
         - Named colours
