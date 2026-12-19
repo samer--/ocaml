@@ -103,8 +103,7 @@ module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Floa
   open EqualStepsController
 
   let step dHdp dHdq dt (t,x) =
-    let f _ x = (dHdp x, V.negV (dHdq x)) in
-    RK.step f dt (t,x)
+    RK.step (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x)
 
   let advance dHdp dHdq = advance (step dHdp dHdq)
 end
@@ -114,12 +113,10 @@ module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = F
   module RK = BogackiShampine32 (VSum (V) (V))
 
   let step dHdp dHdq dt (t,x) =
-    let f _ x = (dHdp x, V.negV (dHdq x)) in
-    fst (RK.advance f (abs_float dt) dt (t,x))
+    fst (RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) (abs_float dt) dt (t,x))
 
   let advance dHdp dHdq dt0 span (t,x) =
-    let f _ x = (dHdp x, V.negV (dHdq x)) in
-    RK.advance f dt0 span (t,x)
+    RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) dt0 span (t,x)
 end
 
 (*
