@@ -173,7 +173,7 @@ let view_spec s =
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
 
 
-let state_machine (energy_of_state, advance, s0) masses colours spf t_start =
+let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
   let nbodies = List.length masses in

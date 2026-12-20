@@ -144,12 +144,12 @@ let run (system, system_name) integrator_name fps0 softness bench_iters file_pat
   let module GravSim = Gravity.Sim2D (Integrator) in
   let colours, bodies = unzip system in
   let masses = List.map (fun (m,_,_) -> m) bodies in
-  let sys = GravSim.system softness bodies in
+  let grav = GravSim.system softness bodies in
 
   match bench_iters with
   | Some num_iter ->
     let open Core_bench in
-    let energy_of_state, advance, s0 = sys in
+    let energy_of_state, advance, s0 = grav in
     let advance' = advance (1.0 /. (32.0 *. fps0)) in
     let step s =
       ignore (energy_of_state (snd s));
@@ -159,9 +159,8 @@ let run (system, system_name) integrator_name fps0 softness bench_iters file_pat
     let run () = ignore (iterate num_iter step (0.0, s0)) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
-    let open Gtktools in
-    with_system setup_pixmap_backing animate_with_loop
-                (Nbodysim.gtk_system (1.0 /. fps0) colours masses sys)
+    Nbodysim.gtk_system grav masses colours (1.0 /. fps0) (get_time () +. 0.5)
+    |> Gtktools.(with_system setup_pixmap_backing animate_with_loop)
 
 let cmd =
   let doc = "Gravitational motion simulator with symbolic equation derivation." in
