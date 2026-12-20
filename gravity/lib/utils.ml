@@ -2,6 +2,8 @@ type 'a pair = 'a * 'a
 
 let ( -| ) f g x = f (g x)
 let ( % ) f g x = f (g x) (* same as in Batteries *)
+let id = Fun.id
+let const = Fun.const
 let uncurry f (x,y) = f x y
 let pair x y = (x,y)
 
