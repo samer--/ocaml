@@ -86,7 +86,9 @@ set it up, but you will have to edit it.
    - Colour assignment to facilitate large clouds
    - Named bodies, print selected and reference in status line
    - Include thrust force in integration as extra dH/dq term 
-   - Abstract integrator controller including key bindings for step size/rate control
+   - Alternative norm for error estimation in adaptive RK 
+        - position errors measured relative to nearest bodies, to fix close passes
+        - energy error: prevent gain/loss of overall system error
    - System file format extensions:
         - Special velocities (circular, escape) and positions (lagrange points)
         - Named colours
