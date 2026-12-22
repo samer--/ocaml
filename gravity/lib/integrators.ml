@@ -55,8 +55,9 @@ module EqualStepsController = struct
     ratio, (n, dt *. copysign 1.0 factor)
 
   let scale_accuracy factor (n, dt) =
-    let ratio, n = scale_int factor n in
-    (n, dt /. ratio)
+    (* provides accuracy control by scaling the number of steps *)
+    let ratio, n' = scale_int factor n in
+    (n', dt /. ratio)
 
   (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
   let advance step (n, dt) kick ds =
@@ -151,9 +152,10 @@ module HamiltonianARK3_2 = functor (V: VECTOR with module Scalar = Float) -> str
 
   let init (span : float) = span, 0.0
   let scale_span factor (span, abs_dt) = factor, (factor *. span, abs_dt)
-  let scale_accuracy _factor (span, abs_dt) = span, abs_dt
-  let advance dHdp dHdq (span, abs_dt) _kick ds =
-    let ds', (n, abs_dt') = RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span (ds) in
+  let scale_accuracy _factor (span, abs_dt) = span, abs_dt (* not implemented yet *)
+  let advance dHdp dHdq (span, abs_dt) kick ds =
+    (* TODO: distrubute the kicks over the steps *)
+    let ds', (n, abs_dt') = RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span (kick span ds) in
     (n, span), (span, abs_dt'), ds'
 end
 
