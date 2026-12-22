@@ -141,8 +141,8 @@ module Sim2D (I: Integrators.INTEGRATOR) = struct
     let tree_of_list_pair (q,p) = Tree.(Two (of_pairs q, of_pairs p)) in
     let dhdq = pairlist_of_tree % dhdq' % tree_of_list_pair in
     let dhdp = pairlist_of_tree % dhdp' % tree_of_list_pair in
-    let (intcon : _ Integrators.controller) = Integrator.controller dhdq dhdp in
     ( Tree.(un_one % h % tree_of_list_pair) (* energy_of_state *)
-    , intcon, (xs, List.map2 Float2D.( *> ) ms vs)  (* initial state *)
+    , Integrator.controller dhdq dhdp
+    , (xs, List.map2 Float2D.( *> ) ms vs)  (* initial state *)
     )
 end
