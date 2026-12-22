@@ -24,17 +24,6 @@ module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   val advance: (c -> V.t) -> (c -> V.t) -> t -> (float -> (s*c) -> (s*c)) -> s*c -> (int * float) * t * (s*c)
 end
 
-module type CONTROLLER = sig
-  open VecTypes (Algebra.VList (Float2D))
-
-  type t
-
-  val init : float -> t
-  val scale_span : float -> t -> float * t
-  val scale_accuracy : float -> t -> t
-  val advance: t -> (float -> (s*c) -> (s*c)) -> s*c -> (int * float) * t * (s*c)
-end
-
 type ('t,'c) controller = {
   init : float -> 't;
   scale_span : float -> 't -> float * 't;
