@@ -68,30 +68,89 @@ module RungeKutta4 (V: VECTOR) = struct
 		(t2, x <+> (h/six)*>(k1 <+> two*>k2 <+> two*>k3 <+> k4))
 end
 
-(* Adaptive step-size Runge-Kutta over any float-scalared vector space,
-   using the Bogacki-Shampine 2(3) embedded pair: a 3rd order solution
-   with a 2nd order error estimate and error-controlled step sizes. *)
-module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
+(* Coefficients of an embedded Runge-Kutta pair: the Butcher matrix A
+   and the two reconstruction rows b (high order, propagated) and b' (low
+   order, error estimate). [order] is the order p of the low-order
+   method; the step-size controller scales the error with h^{-1/(p+1)}.
+   A has one row per stage i >= 2 (k1 needs none); every row and both
+   reconstruction rows have one entry per stage, zero-padded. *)
+module type TABLEAU = sig
+  val order : int
+  val c : float array
+  val a : float array array
+  val b : float array
+  val b' : float array
+end
+
+module BogackiShampine : TABLEAU = struct
+  (* the Bogacki-Shampine 2(3) pair: 3rd order solution, 2nd order error *)
+  let order = 2
+  let c = [| 0.; 0.5; 0.75; 1. |]
+  let a =
+    [| [| 0.5; 0.; 0.; 0. |]
+     ; [| 0.; 0.75; 0.; 0. |]
+     ; [| 2./.9.; 1./.3.; 4./.9.; 0. |]
+    |]
+  let b  = [| 2./.9.; 1./.3.; 4./.9.; 0. |]
+  let b' = [| 7./.24.; 1./.4.; 1./.3.; 1./.8. |]
+end
+
+module DormandPrince45 : TABLEAU = struct
+  (* the classic Dormand-Prince 4(5) pair, propagated 5th order with a
+     4th order embedded estimate; the last stages are FSAL but reuse is
+     not exploited here *)
+  let order = 4
+  let c = [| 0.; 0.2; 0.3; 0.8; 8./.9.; 1.; 1. |]
+  let a =
+    [| [| 0.2; 0.; 0.; 0.; 0.; 0.; 0. |]
+     ; [| 3./.40.; 9./.40.; 0.; 0.; 0.; 0.; 0. |]
+     ; [| 44./.45.; -56./.15.; 32./.9.; 0.; 0.; 0.; 0. |]
+     ; [| 19372./.6561.; -25360./.2187.; 64448./.6561.; -212./.729.; 0.; 0.; 0. |]
+     ; [| 9017./.3168.; -355./.33.; 46732./.5247.; 49./.176.; -5103./.18656.; 0.; 0. |]
+     ; [| 35./.384.; 0.; 500./.1113.; 125./.192.; -2187./.6784.; 11./.84.; 0. |]
+    |]
+  let b =
+    [| 35./.384.; 0.; 500./.1113.; 125./.192.; -2187./.6784.; 11./.84.; 0. |]
+  let b' =
+    [| 5179./.57600.; 0.; 7571./.16695.; 393./.640.; -92097./.339200.; 187./.2100.; 1./.40. |]
+end
+
+(* An embedded Runge-Kutta pair over any float-scalared vector space,
+   driven by tableau T: generic stage evaluation, the fixed high-order
+   step, and an error-controlled advance with the controller exponent
+   matched to the pair's order. *)
+module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
   open VectorOps (V)
 
+  let n = Array.length T.b
   let safety = 0.9
   let max_steps = 1_000
+  let exponent = -1.0 /. float_of_int (T.order + 1)
 
   let norm v = sqrt (v <*> v)
 
-  (* one Bogacki-Shampine step of size h: the 3rd order solution y3 and
-     the embedded 2nd order estimate y2 *)
-  let stage f h (t, x) =
-    let h2 = h /. 2. and h34 = 3. *. h /. 4. in
-    let k1 = f t x in
-    let k2 = f (t +. h2) (x <+> h2 *> k1) in
-    let k3 = f (t +. h34) (x <+> h34 *> k2) in
-    let y3 = x <+> (h /. 9.) *> (2. *> k1 <+> 3. *> k2 <+> 4. *> k3) in
-    let k4 = f (t +. h) y3 in
-    let y2 = x <+> (h /. 24.) *> (7. *> k1 <+> 6. *> k2 <+> 8. *> k3 <+> 3. *> k4) in
-    (y3, y2)
+  (* weighted combination of the stage vectors ks, by reconstruction or
+     Butcher row; rows are never empty and are zero-padded *)
+  let comb ks row =
+    let acc = ref (row.(0) *> ks.(0)) in
+    for j = 1 to n - 1 do acc := !acc <+> row.(j) *> ks.(j) done;
+    !acc
 
-  let advance atol rtol kick f dt0 span (t0, x0) : ((s * v) * (int * s)) =
+  (* one step of size h: the propagated solution y_hi and the embedded
+     estimate y_lo *)
+  let stage f h (t, x) =
+    let ks = Array.make n x in
+    ks.(0) <- f t x;
+    for i = 1 to n - 1 do
+      ks.(i) <- f (t +. T.c.(i) *. h) (x <+> h *> comb ks T.a.(i - 1))
+    done;
+    (x <+> h *> comb ks T.b, x <+> h *> comb ks T.b')
+
+  let step f h (t, x) =
+    let y_hi, _ = stage f h (t, x) in
+    (t +. h, y_hi)
+
+  let advance atol rtol kick f dt0 span (t0, x0) =
     let tend = t0 +. span in
     let dir, past_end = if span >= 0.0 then (1.0, (<=) tend) else (-1.0, (>=) tend) in
     let rec walk dt (t, x, n) =
@@ -100,11 +159,10 @@ module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
         let rec step dt =
           let _, x = kick dt (t, x) in
           let h = dir *. dt in
-          let y3, y2 = stage f h (t, x) in
-          let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
-          (* Format.printf "t = %f | dt = %f | err = %f\r%!" t0 dt err; *)
-          let dt' = clamp 0.2 6. (safety *. (err ** (-1. /. 3.))) *. dt in
-          if err > 1. then step dt' else walk dt' (t +. h, y3, n + 1)
+          let y_hi, y_lo = stage f h (t, x) in
+          let err = norm (y_hi <-> y_lo) /. (atol +. rtol *. norm y_hi) in
+          let dt' = clamp 0.2 6. (safety *. (err ** exponent)) *. dt in
+          if err > 1. then step dt' else walk dt' (t +. h, y_hi, n + 1)
         in
         step (min dt (abs_float (tend -. t)))
     in
@@ -123,15 +181,18 @@ module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Floa
     { init; scale_span; scale_accuracy; advance=advance (step dHdp dHdq) }
 end
 
-module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
+(* An adaptive Runge-Kutta INTEGRATOR built on any embedded pair
+   tableau: the controller state is (atol, span, abs_dt) with the
+   absolute tolerance carried so scale_accuracy can act on it. *)
+module HamiltonianARK (T: TABLEAU) : INTEGRATOR =
+  functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
-  module RK = BogackiShampine32 (VSum (V) (V))
+  module RK = EmbeddedPair (VSum (V) (V)) (T)
 
   type t = float * float * float
 
   let step dHdp dHdq dt (t,x) =
-    let y3, _ = RK.stage (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x) in
-    t +. dt, y3
+    RK.step (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x)
 
   let controller dHdp dHdq =
     (* Setting rtol to zero in this module as zeros of position and momentum have
@@ -145,6 +206,11 @@ module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = F
     in
     {init; scale_span; scale_accuracy; advance=advance dHdp dHdq}
 end
+
+(* the 2(3) Bogacki-Shampine pair (ark32) and the 4(5) Dormand-Prince
+   pair (ark54) behind the same controller *)
+module HamiltonianARK3_2 = HamiltonianARK (BogackiShampine)
+module HamiltonianARK5_4 = HamiltonianARK (DormandPrince45)
 
 (*
   Symplectic integrators
