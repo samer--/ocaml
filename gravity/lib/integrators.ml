@@ -98,13 +98,14 @@ module BogackiShampine32 (V: VECTOR with module Scalar = Float) = struct
     let y2 = x <+> (h /. 24.) *> (7. *> k1 <+> 6. *> k2 <+> 8. *> k3 <+> 3. *> k4) in
     (y3, y2)
 
-  let advance atol rtol f dt0 span (t0, x0) : ((s * v) * (int * s)) =
+  let advance atol rtol kick f dt0 span (t0, x0) : ((s * v) * (int * s)) =
     let tend = t0 +. span in
     let dir, past_end = if span >= 0.0 then (1.0, (<=) tend) else (-1.0, (>=) tend) in
     let rec walk dt (t, x, n) =
       if past_end t || n >= max_steps then (t, x), (n, dt)
       else
         let rec step dt =
+          let _, x = kick dt (t, x) in
           let h = dir *. dt in
           let y3, y2 = stage f h (t, x) in
           let err = norm (y3 <-> y2) /. (atol +. rtol *. norm y3) in
@@ -141,12 +142,13 @@ module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = F
     let y3, _ = RK.stage (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x) in
     t +. dt, y3
 
+  (* Setting rtol to zero in this module as zeros of position and momentum have
+     no special significance in gravitational system. *)
   let init (span : float) = 1.0e-6, span, 0.0
   let scale_span factor (atol, span, abs_dt) = factor, (atol, factor *. span, abs_dt)
   let scale_accuracy factor (atol, span, abs_dt) = atol /. factor, span, abs_dt
   let advance dHdp dHdq (atol, span, abs_dt) kick ds =
-    (* TODO: distrubute the kicks over the steps *)
-    let ds', (n, abs_dt') = RK.advance atol 0.0 (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span (kick span ds) in
+    let ds', (n, abs_dt') = RK.advance atol 0.0 kick (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span ds in
     (n, span), (atol, span, abs_dt'), ds'
   let controller dHdp dHdq =
     {init; scale_span; scale_accuracy; advance=advance dHdp dHdq}
