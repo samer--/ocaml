@@ -20,15 +20,8 @@ module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   type t
 
   val step: (c -> V.t) -> (c -> V.t) -> s -> s*c -> s*c
-  (* Advance the state over a signed span of simulated time, seeding the
-     first step (or the substep count for fixed-step integrators) at dt0;
-     a zero dt0 picks |span|/32. Returns the new state together with the
-     step count and the suggested next step size. *)
-
-  val init : float -> t
-  val scale_span : float -> t -> float * t
-  val scale_accuracy : float -> t -> t
-  val advance: (c -> V.t) -> (c -> V.t) -> t -> (float -> (s*c) -> (s*c)) -> s*c -> (int * float) * t * (s*c)
+  (* the controller record bundles the integrator's own state type with
+     the span, accuracy and advance controls used by the drivers *)
   val controller : (c -> V.t) -> (c -> V.t) -> (t, c) controller
 end
 
@@ -123,13 +116,11 @@ module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Floa
   module RK = RungeKutta4 (VSum (V) (V))
   include EqualStepsController
 
-
   let step dHdp dHdq dt (t,x) =
     RK.step (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x)
 
-  let advance dHdp dHdq = advance (step dHdp dHdq)
   let controller dHdp dHdq =
-    { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
+    { init; scale_span; scale_accuracy; advance=advance (step dHdp dHdq) }
 end
 
 module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
@@ -142,15 +133,16 @@ module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = F
     let y3, _ = RK.stage (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x) in
     t +. dt, y3
 
-  (* Setting rtol to zero in this module as zeros of position and momentum have
-     no special significance in gravitational system. *)
-  let init (span : float) = 1.0e-6, span, 0.0
-  let scale_span factor (atol, span, abs_dt) = factor, (atol, factor *. span, abs_dt)
-  let scale_accuracy factor (atol, span, abs_dt) = atol /. factor, span, abs_dt
-  let advance dHdp dHdq (atol, span, abs_dt) kick ds =
-    let ds', (n, abs_dt') = RK.advance atol 0.0 kick (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span ds in
-    (n, span), (atol, span, abs_dt'), ds'
   let controller dHdp dHdq =
+    (* Setting rtol to zero in this module as zeros of position and momentum have
+       no special significance in gravitational system. *)
+    let init (span : float) = 1.0e-6, span, 0.0 in
+    let scale_span factor (atol, span, abs_dt) = factor, (atol, factor *. span, abs_dt) in
+    let scale_accuracy factor (atol, span, abs_dt) = atol /. factor, span, abs_dt in
+    let advance dHdp dHdq (atol, span, abs_dt) kick ds =
+      let ds', (n, abs_dt') = RK.advance atol 0.0 kick (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span ds in
+      (n, span), (atol, span, abs_dt'), ds'
+    in
     {init; scale_span; scale_accuracy; advance=advance dHdp dHdq}
 end
 
@@ -176,9 +168,8 @@ module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Fl
     let p2 = p1 <-> d2 *> dHdq (q2,p1) in
     (t + dt, (q2,p2))
 
-  let advance dHdp dHdq = advance (step dHdp dHdq)
   let controller dHdp dHdq =
-    { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
+    { init; scale_span; scale_accuracy; advance=advance (step dHdp dHdq)}
 end
 module type COEFFICIENTS = sig val coeffs: (float * float) list end
 
@@ -233,7 +224,6 @@ module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module S
     in
     (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
 
-  let advance dHdp dHdq = advance (step dHdp dHdq)
   let controller dHdp dHdq =
-    { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
+    { init; scale_span; scale_accuracy; advance=advance (step dHdp dHdq)}
 end
