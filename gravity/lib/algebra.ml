@@ -47,7 +47,7 @@ module Float : SCALAR with type t = float = struct
   let ( * ) =  Stdlib.( *. )
   let ( + ) =  Stdlib.( +. )
   let recip x = Stdlib.(1.0 /. x)
-  let neg x = Stdlib.(~-. x)
+  let neg = Stdlib.(~-.)
   let pow y x = x ** y
   let of_float x = x
 end

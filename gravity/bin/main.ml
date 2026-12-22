@@ -67,7 +67,8 @@ let systems =
 (* ---- Integrators ---- *)
 
 let integrators : ((module INTEGRATOR) * (string * string)) list =
-  [ (module HamiltonianRungeKutta), ("rk4",    "Runge-Kutta 4th order (not symplectic)")
+  [ (module HamiltonianRK4),        ("rk4",    "Runge-Kutta 4th order (not symplectic)")
+  ; (module HamiltonianARK3_2),     ("ark32",  "Runge-Kutta 3rd order (not symplectic)")
   ; (module HamiltonianVerlet),     ("verlet", "Hamiltonian Verlet (symplectic, 2nd order)")
   ; (module Symplectic (Sym2)),     ("sym2",   "Symplectic 2nd order (Yoshida)")
   ; (module Symplectic (Sym3)),     ("sym3",   "Symplectic 3rd order (Yoshida)")
@@ -122,6 +123,7 @@ let system_file =
 
 let load_system_file path =
   let contents =
+    Format.printf "Loading system from %s..." path;
     let ic = open_in path in
     let s = really_input_string ic (in_channel_length ic) in
     close_in ic; s
@@ -133,11 +135,9 @@ let load_system_file path =
   | Systems.Parse_error m -> Printf.eprintf "%s: %s\n" path m; exit 1
   | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
 
-let run (system, system_name) integrator_name fps0 softness bench_iters file_path =
-  let system, system_name =
-    match file_path with Some p -> load_system_file p | None -> system, system_name
-  in
+let run sys integrator_name fps0 softness bench_iters file_path =
   let open Utils in
+  let system, system_name = Option.fold ~none:sys ~some:load_system_file file_path in
   let (module Integrator) =
     fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
   in
@@ -146,17 +146,22 @@ let run (system, system_name) integrator_name fps0 softness bench_iters file_pat
   let masses = List.map (fun (m,_,_) -> m) bodies in
   let grav = GravSim.system softness bodies in
 
+  Format.printf "\nRunning system '%s' (%d bodies).\n" system_name (List.length system);
+  Format.printf "Using integrator '%s'.\n%!" integrator_name;
+
   match bench_iters with
   | Some num_iter ->
     let open Core_bench in
-    let energy_of_state, advance, s0 = grav in
-    let advance' = advance (1.0 /. (32.0 *. fps0)) in
-    let step s =
-      ignore (energy_of_state (snd s));
-      iterate 32 advance' s
+    let energy_of_state, intcon, s0 = grav in
+    let is = intcon.init (1.0 /. fps0) in
+    let no_kick = Fun.(const id) in
+    let step (is, st) =
+      ignore (energy_of_state (snd st));
+      let _, is', st' = intcon.advance is no_kick st in
+      is', st'
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = ignore (iterate num_iter step (0.0, s0)) in
+    let run () = ignore (iterate num_iter step (is, (0.0, s0))) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     Nbodysim.gtk_system grav masses colours (1.0 /. fps0) (get_time () +. 0.5)

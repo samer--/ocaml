@@ -21,27 +21,35 @@ end
 
 type thrust_mode = Absolute | Tangential | Radial
 
-type 's state = { kx: float (* spatial zoom factor *)
-                ; dt: float (* simulated time delta per step *)
-                ; n_steps: int
-                ; spf_target: float (* target seconds per frame *)
-                ; spf_actual: float (* actual seconds per frame *)
-                ; ds: float * 's (* simulated time and coordinates *)
-                ; t_last: float (* physical time of last frame *)
-                ; stop: bool
-                ; focus: int option
-                ; show_help: bool
-                ; selected: int
-                ; reference: int
-                ; thrust_angle: float (* radians *)
-                ; thrust_mode: thrust_mode
-                ; thrust_steps: int (* logarithmic impulse size *)
-                ; thrust: float option
-                ; co_rotate: bool (* if true, rotate so thrust points up *)
-                ; trails: Trails.t option
-                ; relative_trails: bool
-                ; size: float * float (* drawing area size as of the last draw *)
-                }
+type ('i, 's) state =
+  { kx: float (* spatial zoom factor *)
+  ; is: 'i
+  ; spf_target: float (* target seconds per frame *)
+  ; spf_actual: float (* actual seconds per frame *)
+  ; ds: float * 's (* simulated time and coordinates *)
+  ; t_last: float (* physical time of last frame *)
+  ; stop: bool
+  ; focus: int option
+  ; show_help: bool
+  ; selected: int
+  ; reference: int
+  ; thrust_angle: float (* radians *)
+  ; thrust_mode: thrust_mode
+  ; thrust_steps: int (* logarithmic impulse size *)
+  ; thrust: float option
+  ; co_rotate: bool (* if true, rotate so thrust points up *)
+  ; trails: Trails.t option
+  ; relative_trails: bool
+  ; size: float * float (* drawing area size as of the last draw *)
+  }
+
+
+(* dummy state record for testing *)
+let dummy =
+  { is=(); spf_target=0.0; spf_actual=0.0; co_rotate=false; show_help=false;
+    kx=0.0; t_last=0.0; ds=(0.0, ()); stop=false; focus=None; selected=0; reference=0;
+    thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0; thrust=None;
+    trails=Some (0, []); relative_trails=false; size=(0.0, 0.0) }
 
 let mode_string = function
   | Absolute -> "abs"
@@ -173,7 +181,7 @@ let view_spec s =
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
 
 
-let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
+let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses colours spf t_start =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
   let nbodies = List.length masses in
@@ -183,25 +191,14 @@ let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
     if view_spec s = view_spec s' then s'
     else { s' with trails = Option.map (fun _ -> empty_trails) s.trails }
   in
-  (* rescale n by approximately [factor], keeping the ratio a/n when
-     [keep_ratio] or the product a*n otherwise *)
-  let rescale keep_ratio factor a n =
-    let n' = Float.(max 1.0 (round (factor *. (of_int n)))) |> int_of_float in
-    let ratio = Float.of_int n' /. Float.of_int n in
-    a *. (if keep_ratio then ratio else 1.0 /. ratio), n'
+  let scale_frame_rate factor s =
+    let ratio, is = intcon.scale_span factor s.is in
+    { s with spf_target = s.spf_target *. ratio; is }
   in
-  let scale_rate factor s =
-    let spf_target, n_steps = rescale true factor s.spf_target s.n_steps in
-    { s with spf_target; n_steps }
-  in
-  let scale_grain factor s =
-    let dt, n_steps = rescale false factor s.dt s.n_steps in
-    { s with dt; n_steps }
-  in
-  let scale_time factor s =
-    let q, n_steps = rescale false factor factor s.n_steps in
-    { s with dt = q *. s.dt; n_steps }
-  in
+  let scale_accuracy factor s = { s with is=intcon.scale_accuracy factor s.is } in
+  let scale_time factor s = { s with is=snd (intcon.scale_span factor s.is) } in
+
+  (* Thrust and impulse on selected body *)
   let add_impulse k s (t, (qs, ps)) =
     let i = k *. v_ref *. impulse_factor ** (float_of_int s.thrust_steps) in
     let dp = i *. List.nth masses s.selected *> thrust_vec s masses qs ps in
@@ -215,14 +212,15 @@ let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
   let rotate_thrust k s =
     {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 64.0)}
   in
+
   let bindings =
-    [ (Char.code '<', "<",  "slower frame rate (more steps per frame)", scale_rate 1.25)
-    ; (Char.code '>', ">",  "faster frame rate (fewer steps per frame)", scale_rate 0.8)
-    ; (Char.code '[', "[",  "coarser integration (larger time step)", scale_grain 0.5)
-    ; (Char.code ']', "]",  "finer integration (smaller time step)", scale_grain 2.0)
+    [ (Char.code '<', "<",  "slower frame rate (more steps per frame)", scale_frame_rate 1.25)
+    ; (Char.code '>', ">",  "faster frame rate (fewer steps per frame)", scale_frame_rate 0.8)
+    ; (Char.code '[', "[",  "coarser integration (larger time step)", scale_accuracy 0.5)
+    ; (Char.code ']', "]",  "finer integration (smaller time step)", scale_accuracy 2.0)
     ; (Char.code '+', "+",  "speed up simulated time", scale_time 1.25)
     ; (Char.code '_', "_",  "slow down simulated time", scale_time 0.8)
-    ; (Char.code 'r', "r",  "reverse time", fun s -> {s with dt=(~-.(s.dt))})
+    ; (Char.code 'r', "r",  "reverse time", scale_time (-1.))
     ; (Char.code '-', "-",  "zoom out", fun s -> {s with kx=s.kx/.1.25})
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities",
@@ -327,32 +325,41 @@ let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
         Cairo.stroke cr));
 
     (* Status bar *)
-    Cairo.select_font_face cr "Menlo";
-    let energy = energy_of_state s0 in
-    let t_now = get_time () in
-    let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
-    let fps = 1. /. spf_actual in
-    let n, dt = st.n_steps, st.dt in
-    let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
-    let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-    let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d N*DT: %f ms, THRUST:%3d° %s MAG %d %s"
-                  t0 energy fps (1.0 /. st.spf_target) n (1000.0 *. float_of_int n *. dt)
-                  thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
+    let draw_status (n_steps, span) =
+      Cairo.select_font_face cr "Menlo";
+      let energy = energy_of_state s0 in
+      let t_now = get_time () in
+      let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
+      let fps = 1. /. spf_actual in
+      let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
+      let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
+      let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d SPAN: %7.2f ms, THRUST:%3d° %s MAG %d %s"
+                    t0 energy fps (1.0 /. st.spf_target) n_steps (1000. *. span)
+                    thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
+      in
+      Cairo.set_source_rgb cr 0.9 0.9 0.9;
+      Cairo.move_to cr 8. (height -. 8.);
+      Cairo.set_font_size cr 13.;
+      Cairo.show_text cr text;
+      t_now, spf_actual
     in
-    Cairo.set_source_rgb cr 0.9 0.9 0.9;
-    Cairo.move_to cr 8. (height -. 8.);
-    Cairo.set_font_size cr 13.;
-    Cairo.show_text cr text;
+
     if st.show_help then begin
       draw_help (width,height) cr;
+      let t_now, spf_actual = draw_status (0, 0.0) in
       { st with t_last=t_now; spf_actual }
     end else
-      let to_frame = if st.relative_trails then relative_point uphi origin else Fun.id in
+      let open Utils in
+      let to_frame = if st.relative_trails then relative_point uphi origin else id in
       let trails = Option.map (Trails.add (List.map to_frame qs)) st.trails in
-      let thruster sign f ds = f (add_impulse (sign *. dt) st ds) in
-      let advance' = Option.fold ~none:Fun.id ~some:thruster st.thrust (advance dt) in
-      { st with ds=iterate n advance' st.ds; trails; t_last=t_now; spf_actual}
+      let thruster sign dt  = add_impulse (sign *. dt) st in
+      let maybe_kick = Option.fold ~none:(const id) ~some:thruster st.thrust in
+      let n_span, is, ds = intcon.advance st.is maybe_kick st.ds in
+      let t_now, spf_actual = draw_status n_span in
+      { st with ds; is=is; trails; t_last=t_now; spf_actual}
   in
+
+  (* User control inputs *)
   let handle s code =
     match List.find_opt (fun (key,_,_,_) -> key = code) bindings with
     | Some (_,_,_,hand) -> hand s
@@ -393,8 +400,7 @@ let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
     | `LEFT | `RIGHT -> s, true
   in
 
-  let n_steps = 32 in
-  ( { dt=spf/.(float_of_int n_steps); n_steps; spf_target=spf; spf_actual=spf
+  ( { is=intcon.init spf; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
     ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; size=(0.,0.) },
@@ -403,6 +409,3 @@ let gtk_system (energy_of_state, step, s0) masses colours spf t_start =
     [ Gtktools.link (fun cs -> cs#key_press) key_press
     ; Gtktools.link (fun cs -> cs#button_press) button_press
     ; Gtktools.link (fun cs -> cs#scroll) scroll_press ])
-  (* end of state_machine *)
-
-let gtk_system spf colours masses def = state_machine def masses colours spf (get_time ()  +. 0.5)
