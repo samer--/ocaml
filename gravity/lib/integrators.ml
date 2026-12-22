@@ -1,3 +1,4 @@
+module F = Float
 open Algebra
 open Utils
 
@@ -8,28 +9,58 @@ end
 
 module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   open VecTypes (V)
+
+  type t
+
   val step: (c -> V.t) -> (c -> V.t) -> s -> s*c -> s*c
   (* Advance the state over a signed span of simulated time, seeding the
      first step (or the substep count for fixed-step integrators) at dt0;
      a zero dt0 picks |span|/32. Returns the new state together with the
      step count and the suggested next step size. *)
-  val advance: (c -> V.t) -> (c -> V.t) -> s -> s -> s*c -> (s*c) * (int * s)
+
+  val init : float -> t
+  val scale_span : float -> t -> float * t
+  val scale_accuracy : float -> t -> t
+  val advance: (c -> V.t) -> (c -> V.t) -> t -> (float -> (s*c) -> (s*c)) -> s*c -> (int * float) * t * (s*c)
 end
 
+module type CONTROLLER = sig
+  open VecTypes (Algebra.VList (Float2D))
+
+  type t
+
+  val init : float -> t
+  val scale_span : float -> t -> float * t
+  val scale_accuracy : float -> t -> t
+  val advance: t -> (float -> (s*c) -> (s*c)) -> s*c -> (int * float) * t * (s*c)
+end
+
+type ('t,'c) controller = {
+  init : float -> 't;
+  scale_span : float -> 't -> float * 't;
+  scale_accuracy : float -> 't -> 't;
+  advance : 't -> (float -> (float*'c) -> (float*'c)) -> float*'c -> (int * float) * 't * (float*'c);
+}
+
 module EqualStepsController = struct
-  (* guard against extreme seeds: at most this many substeps per advance *)
-  let max_steps = 4_000
+  type t = int * float
+
+  let scale_int factor n =
+    let n' = F.(max 1.0 (round (factor *. (of_int n)))) |> int_of_float in
+    F.of_int n' /. F.of_int n, n'
+
+  let init span = 32, span /. 32.0
+  let scale_span factor (n, dt) =
+    let ratio, n = scale_int (abs_float factor) n in
+    ratio, (n, dt *. copysign 1.0 factor)
+
+  let scale_accuracy factor (n, dt) =
+    let ratio, n = scale_int factor n in
+    (n, dt /. ratio)
 
   (* advance by fixed substeps: n chosen from the seed so that n*dt = span *)
-  let advance step dt0 span s =
-    (* [dt0] is the absolute value of the step, not a signed value for handling reversed time.
-       Backwards stepping is handled by giving a negative [span]. *)
-    if span = 0.0 then (s, (0, 0.0))
-    else
-      let dt0 = if dt0 > 0.0 then dt0 else abs_float span /. 32.0 in
-      let n = clamp 1 max_steps (int_of_float (floor (abs_float span /. dt0 +. 0.5))) in
-      let dt = span /. float_of_int n in
-      iterate n (step dt) s, (n, abs_float dt)
+  let advance step (n, dt) kick ds =
+    (n, float_of_int n *. dt), (n, dt), iterate n (step dt % kick dt) ds
 end
 
 module RungeKutta4 (V: VECTOR) = struct
@@ -100,7 +131,8 @@ end
 module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = RungeKutta4 (VSum (V) (V))
-  open EqualStepsController
+  include EqualStepsController
+
 
   let step dHdp dHdq dt (t,x) =
     RK.step (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x)
@@ -108,15 +140,21 @@ module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Floa
   let advance dHdp dHdq = advance (step dHdp dHdq)
 end
 
-module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
+module HamiltonianARK3_2 = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = BogackiShampine32 (VSum (V) (V))
+
+  type t = float * float
 
   let step dHdp dHdq dt (t,x) =
     fst (RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) (abs_float dt) dt (t,x))
 
-  let advance dHdp dHdq dt0 span (t,x) =
-    RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) dt0 span (t,x)
+  let init (span : float) = span, 0.0
+  let scale_span factor (span, abs_dt) = factor, (factor *. span, abs_dt)
+  let scale_accuracy _factor (span, abs_dt) = span, abs_dt
+  let advance dHdp dHdq (span, abs_dt) _kick ds =
+    let ds', (n, abs_dt') = RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span (ds) in
+    (n, span), (span, abs_dt'), ds'
 end
 
 (*
@@ -132,7 +170,7 @@ end
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
   open ScalarOps (Scalar)
-  open EqualStepsController
+  include EqualStepsController
 
   let step dHdp dHdq dt (t,(q,p)) =
 		let d2 = 0.5*dt in
@@ -186,7 +224,7 @@ end
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
   open VectorOps (V)
   open ScalarOps (Scalar)
-  open EqualStepsController
+  include EqualStepsController
 
   let step dHdp dHdq dt (t,(q,p)) =
     let kick_drift (q,p) (c,d) =

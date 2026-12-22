@@ -152,17 +152,16 @@ let run sys integrator_name fps0 softness bench_iters file_path =
   match bench_iters with
   | Some num_iter ->
     let open Core_bench in
-    let energy_of_state, advance, s0 = grav in
-    let span = 1.0 /. fps0 in
-    let dt0 = ref (span /. 32.0) in
-    let step st =
+    let energy_of_state, intcon, s0 = grav in
+    let is = intcon.init (1.0 /. fps0) in
+    let no_kick = Fun.(const id) in
+    let step (is, st) =
       ignore (energy_of_state (snd st));
-      let st', (_, dt_next) = advance !dt0 span st in
-      dt0 := dt_next;
-      st'
+      let _, is', st' = intcon.advance is no_kick st in
+      is', st'
     in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = ignore (iterate num_iter step (0.0, s0)) in
+    let run () = ignore (iterate num_iter step (is, (0.0, s0))) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
     Nbodysim.gtk_system grav masses colours (1.0 /. fps0) (get_time () +. 0.5)
