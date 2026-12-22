@@ -7,6 +7,13 @@ module VecTypes (V: VECTOR) = struct
   type s = V.Scalar.t
 end
 
+type ('t,'c) controller = {
+  init : float -> 't;
+  scale_span : float -> 't -> float * 't;
+  scale_accuracy : float -> 't -> 't;
+  advance : 't -> (float -> (float*'c) -> (float*'c)) -> float*'c -> (int * float) * 't * (float*'c);
+}
+
 module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   open VecTypes (V)
 
@@ -22,14 +29,8 @@ module type INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> sig
   val scale_span : float -> t -> float * t
   val scale_accuracy : float -> t -> t
   val advance: (c -> V.t) -> (c -> V.t) -> t -> (float -> (s*c) -> (s*c)) -> s*c -> (int * float) * t * (s*c)
+  val controller : (c -> V.t) -> (c -> V.t) -> (t, c) controller
 end
-
-type ('t,'c) controller = {
-  init : float -> 't;
-  scale_span : float -> 't -> float * 't;
-  scale_accuracy : float -> 't -> 't;
-  advance : 't -> (float -> (float*'c) -> (float*'c)) -> float*'c -> (int * float) * 't * (float*'c);
-}
 
 module EqualStepsController = struct
   type t = int * float
@@ -128,6 +129,8 @@ module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Floa
     RK.step (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x)
 
   let advance dHdp dHdq = advance (step dHdp dHdq)
+  let controller dHdp dHdq =
+    { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
 end
 
 module HamiltonianARK3_2 = functor (V: VECTOR with module Scalar = Float) -> struct
@@ -146,6 +149,8 @@ module HamiltonianARK3_2 = functor (V: VECTOR with module Scalar = Float) -> str
     (* TODO: distrubute the kicks over the steps *)
     let ds', (n, abs_dt') = RK.advance (fun _ x -> (dHdp x, V.negV (dHdq x))) abs_dt span (kick span ds) in
     (n, span), (span, abs_dt'), ds'
+  let controller dHdp dHdq =
+    {init; scale_span; scale_accuracy; advance=advance dHdp dHdq}
 end
 
 (*
@@ -171,6 +176,8 @@ module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Fl
     (t + dt, (q2,p2))
 
   let advance dHdp dHdq = advance (step dHdp dHdq)
+  let controller dHdp dHdq =
+    { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
 end
 module type COEFFICIENTS = sig val coeffs: (float * float) list end
 
@@ -226,4 +233,6 @@ module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module S
     (t + dt, List.fold_left kick_drift (q,p) C.coeffs)
 
   let advance dHdp dHdq = advance (step dHdp dHdq)
+  let controller dHdp dHdq =
+    { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
 end
