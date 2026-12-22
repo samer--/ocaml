@@ -133,7 +133,7 @@ module HamiltonianRK4: INTEGRATOR = functor (V: VECTOR with module Scalar = Floa
     { init; scale_span; scale_accuracy; advance=advance dHdp dHdq }
 end
 
-module HamiltonianARK3_2 = functor (V: VECTOR with module Scalar = Float) -> struct
+module HamiltonianARK3_2: INTEGRATOR = functor (V: VECTOR with module Scalar = Float) -> struct
   module V = V
   module RK = BogackiShampine32 (VSum (V) (V))
 

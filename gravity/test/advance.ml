@@ -18,20 +18,20 @@ let () =
 
   (* --- the adaptive Runge-Kutta pair covers its span exactly --- *)
   let module ARK = Integrators.HamiltonianARK3_2 (V) in
-  let (n_steps, _), (_, dt_next), (t1, x1) = ARK.advance dHdp dHdq (3.0, 0.0) no_kick (0.0, x0) in
+  let (n_steps, _), _, (t1, x1) = ARK.(advance dHdp dHdq (init 3.0) no_kick (0.0, x0)) in
   assert (near t1 3.0);
-  assert (n_steps > 0 && dt_next > 0.0);
+  assert (n_steps > 0);
   assert (abs_float (energy x1 -. 1.0) < 1.0e-3);
 
   (* the suggested step seeds the next span, and reversing the span
      integrates back to the start *)
-  let _, _, (t2, x2) = ARK.advance dHdp dHdq (-.3.0, dt_next) no_kick (t1, x1) in
+  let _, _, (t2, x2) = ARK.(advance dHdp dHdq (init ~-.3.0) no_kick (t1, x1)) in
   assert (near t2 0.0);
   assert (abs_float (energy x2 -. 1.0) < 1.0e-3);
 
   (* a zero span advances nothing but carries the seed through *)
-  let (n_steps, _), (_, dt_next), (t3, x3) = ARK.advance dHdp dHdq (0.0, 0.1) no_kick (0.0, x0) in
-  assert (t3 = 0.0 && x3 = x0 && n_steps = 0 && dt_next = 0.1);
+  let (n_steps, _), _, (t3, x3) = ARK.(advance dHdp dHdq (init 0.0) no_kick (0.0, x0)) in
+  assert (t3 = 0.0 && x3 = x0 && n_steps = 0);
 
   (* --- fixed-step families: n follows the seed --- *)
   let run (module I : Integrators.INTEGRATOR) span =
