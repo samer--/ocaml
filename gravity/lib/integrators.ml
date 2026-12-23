@@ -68,12 +68,13 @@ module RungeKutta4 (V: VECTOR) = struct
 		(t2, x <+> (h/six)*>(k1 <+> two*>k2 <+> two*>k3 <+> k4))
 end
 
-(* Coefficients of an embedded Runge-Kutta pair: the Butcher matrix A
-   and the two reconstruction rows b (high order, propagated) and b' (low
-   order, error estimate). [order] is the order p of the low-order
-   method; the step-size controller scales the error with h^{-1/(p+1)}.
-   A has one row per stage i >= 2 (k1 needs none); every row and both
-   reconstruction rows have one entry per stage, zero-padded. *)
+(* Coefficients of an embedded Runge-Kutta pair in natural Butcher
+   order: c and A as in the literature (c starts at stage 2, k1 is at
+   t with no coefficient row), and the two reconstruction rows b (high
+   order, propagated) and b' (low order, error estimate). [order] is
+   the order p of the low-order method; the step-size controller scales
+   the error with h^{-1/(p+1)}. The engine reverses the rows internally
+   to pair them with its cons-built stage list. *)
 module type TABLEAU = sig
   val order : int
   val c : float list
@@ -129,19 +130,27 @@ module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
 
   let norm v = sqrt (v <*> v)
 
+  (* the stage list is built consing in reverse order, so the
+     reconstruction rows are reversed here once, at functor
+     application, to stay aligned: row_j pairs with ks_j.
+     The natural-order tableaux are not touched. *)
+  let a  = List.map List.rev T.a
+  let b  = List.rev T.b
+  let b' = List.rev T.b'
+
   (* weighted combination of the stage vectors ks, by reconstruction or
      Butcher row; rows are never empty. *)
   let comb (r::row) (k::ks) =
-    List.fold_left2 (fun a r k -> a <+> r *> k) (r *> k) row ks
+    List.fold_left2 (fun acc r k -> acc <+> r *> k) (r *> k) row ks
 
   (* one step of size h: the propagated solution y_hi and the embedded
-     estimate y_lo *)
+     estimate y_lo. ks is built reversed by consing each new stage. *)
   let stage f h (t, x) =
-    (* NB. would rather build ks in reverse order by consing instead of appending.
-       This would require reversing b, b' and all the rows of a. *)
-    let foo ks ci ai = ks @ [f (t +. ci *. h) (x <+> h *> comb ai ks)] in
-    let ks = List.fold_left2 foo [f t x] T.c T.a in
-    (x <+> h *> comb T.b ks, x <+> h *> comb T.b' ks)
+    let push_stage ks ci ai =
+      f (t +. ci *. h) (x <+> h *> comb ai ks) :: ks
+    in
+    let ks = List.fold_left2 push_stage [f t x] T.c a in
+    (x <+> h *> comb b ks, x <+> h *> comb b' ks)
 
   let advance atol rtol kick f dt0 span (t0, x0) =
     let tend = t0 +. span in
