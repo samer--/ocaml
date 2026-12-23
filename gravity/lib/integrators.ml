@@ -139,8 +139,8 @@ module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
   let b' = List.rev T.b'
 
   (* weighted combination of the stage vectors ks, by reconstruction or
-     Butcher row; rows are never empty. *)
-  let comb (r::row) (k::ks) =
+     Butcher row; rows are never empty, so the partial match is safe. *)
+  let[@warning "-8"] comb (r::row) (k::ks) =
     List.fold_left2 (fun acc r k -> acc <+> r *> k) (r *> k) row ks
 
   (* one step of size h: the propagated solution y_hi and the embedded
