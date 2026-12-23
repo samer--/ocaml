@@ -1,7 +1,8 @@
 (* Span-driven integration: advance must land on its requested simulated
    time, hand back a step summary, and keep the oscillator's energy
-   bounded, for the adaptive Runge-Kutta pair, the symplectic family and
-   the Verlet leapfrog. A backward span integrates back to the start. *)
+   bounded, for both adaptive Runge-Kutta pairs, the symplectic family
+   and the Verlet leapfrog. A backward span integrates back to the
+   start. *)
 
 open Gravlib
 
@@ -16,19 +17,32 @@ let () =
   let near a b = abs_float (a -. b) < 1.0e-9 in
   let no_kick = Fun.(const id) in
 
-  (* --- the adaptive Runge-Kutta pair covers its span exactly --- *)
+  (* --- the adaptive Runge-Kutta pairs cover their span exactly --- *)
   let module ARK = Integrators.HamiltonianARK3_2 (V) in
   let c = ARK.controller dHdp dHdq in
-  let (n_steps, _), _, (t1, x1) = c.advance (c.init 3.0) no_kick (0.0, x0) in
+  let (n32, _), _, (t1, x1) = c.advance (c.init 3.0) no_kick (0.0, x0) in
   assert (near t1 3.0);
-  assert (n_steps > 0);
+  assert (n32 > 0);
   assert (abs_float (energy x1 -. 1.0) < 1.0e-3);
+
+  let module ARK54 = Integrators.HamiltonianARK5_4 (V) in
+  let c54 = ARK54.controller dHdp dHdq in
+  let (n54, _), _, (u1, y1) = c54.advance (c54.init 3.0) no_kick (0.0, x0) in
+  assert (near u1 3.0);
+  assert (n54 > 0);
+  assert (abs_float (energy y1 -. 1.0) < 1.0e-3);
+
+  (* at the same tolerance a higher order pair needs fewer steps *)
+  assert (n54 < n32);
 
   (* the suggested step seeds the next span, and reversing the span
      integrates back to the start *)
   let _, _, (t2, x2) = c.advance (c.init ~-.3.0) no_kick (t1, x1) in
   assert (near t2 0.0);
   assert (abs_float (energy x2 -. 1.0) < 1.0e-3);
+  let _, _, (u2, y2) = c54.advance (c54.init ~-.3.0) no_kick (u1, y1) in
+  assert (near u2 0.0);
+  assert (abs_float (energy y2 -. 1.0) < 1.0e-3);
 
   (* a zero span advances nothing but carries the seed through *)
   let (n_steps, _), _, (t3, x3) = c.advance (c.init 0.0) no_kick (0.0, x0) in
