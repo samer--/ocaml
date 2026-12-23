@@ -82,7 +82,6 @@ set it up, but you will have to edit it.
 ## To do
 
    - adaptive step size for symplectic integrators (research needed)
-   - Add an adaptive RK4(5) method
    - Key to reload entire system from system file
    - Colour assignment to facilitate large clouds
    - Named bodies, print selected and reference in status line
