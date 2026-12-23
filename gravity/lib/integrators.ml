@@ -146,9 +146,7 @@ module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
   (* one step of size h: the propagated solution y_hi and the embedded
      estimate y_lo. ks is built reversed by consing each new stage. *)
   let stage f h (t, x) =
-    let push_stage ks ci ai =
-      f (t +. ci *. h) (x <+> h *> comb ai ks) :: ks
-    in
+    let push_stage ks ci ai = f (t +. ci *. h) (x <+> h *> comb ai ks) :: ks in
     let ks = List.fold_left2 push_stage [f t x] T.c a in
     (x <+> h *> comb b ks, x <+> h *> comb b' ks)
 
