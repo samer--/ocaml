@@ -146,10 +146,6 @@ module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
     done;
     (x <+> h *> comb ks T.b, x <+> h *> comb ks T.b')
 
-  let step f h (t, x) =
-    let y_hi, _ = stage f h (t, x) in
-    (t +. h, y_hi)
-
   let advance atol rtol kick f dt0 span (t0, x0) =
     let tend = t0 +. span in
     let dir, past_end = if span >= 0.0 then (1.0, (<=) tend) else (-1.0, (>=) tend) in
@@ -192,7 +188,8 @@ module HamiltonianARK (T: TABLEAU) : INTEGRATOR =
   type t = float * float * float
 
   let step dHdp dHdq dt (t,x) =
-    RK.step (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t,x)
+    let y_hi, _ = RK.stage (fun _ x -> (dHdp x, V.negV (dHdq x))) dt (t, x) in
+    (t +. dt, y_hi)
 
   let controller dHdp dHdq =
     (* Setting rtol to zero in this module as zeros of position and momentum have
