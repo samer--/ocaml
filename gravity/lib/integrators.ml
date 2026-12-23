@@ -157,6 +157,7 @@ module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
           let h = dir *. dt in
           let y_hi, y_lo = stage f h (t, x) in
           let err = norm (y_hi <-> y_lo) /. (atol +. rtol *. norm y_hi) in
+          (* Format.printf "t = %f | dt = %f | err = %f\r%!" t0 dt err; *)
           let dt' = clamp 0.2 6. (safety *. (err ** exponent)) *. dt in
           if err > 1. then step dt' else walk dt' (t +. h, y_hi, n + 1)
         in
