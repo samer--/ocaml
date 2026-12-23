@@ -76,23 +76,23 @@ end
    reconstruction rows have one entry per stage, zero-padded. *)
 module type TABLEAU = sig
   val order : int
-  val c : float array
-  val a : float array array
-  val b : float array
-  val b' : float array
+  val c : float list
+  val a : float list list
+  val b : float list
+  val b' : float list
 end
 
 module BogackiShampine : TABLEAU = struct
   (* the Bogacki-Shampine 2(3) pair: 3rd order solution, 2nd order error *)
   let order = 2
-  let c = [| 0.; 0.5; 0.75; 1. |]
+  let c = [ 0.5; 0.75; 1. ]
   let a =
-    [| [| 0.5; 0.; 0.; 0. |]
-     ; [| 0.; 0.75; 0.; 0. |]
-     ; [| 2./.9.; 1./.3.; 4./.9.; 0. |]
-    |]
-  let b  = [| 2./.9.; 1./.3.; 4./.9.; 0. |]
-  let b' = [| 7./.24.; 1./.4.; 1./.3.; 1./.8. |]
+    [ [ 0.5 ]
+    ; [ 0.; 0.75 ]
+    ; [ 2./.9.; 1./.3.; 4./.9. ]
+    ]
+  let b  = [ 2./.9.; 1./.3.; 4./.9.; 0. ]
+  let b' = [ 7./.24.; 1./.4.; 1./.3.; 1./.8. ]
 end
 
 module DormandPrince45 : TABLEAU = struct
@@ -100,19 +100,19 @@ module DormandPrince45 : TABLEAU = struct
      4th order embedded estimate; the last stages are FSAL but reuse is
      not exploited here *)
   let order = 4
-  let c = [| 0.; 0.2; 0.3; 0.8; 8./.9.; 1.; 1. |]
+  let c = [ 0.2; 0.3; 0.8; 8./.9.; 1.; 1. ]
   let a =
-    [| [| 0.2; 0.; 0.; 0.; 0.; 0.; 0. |]
-     ; [| 3./.40.; 9./.40.; 0.; 0.; 0.; 0.; 0. |]
-     ; [| 44./.45.; -56./.15.; 32./.9.; 0.; 0.; 0.; 0. |]
-     ; [| 19372./.6561.; -25360./.2187.; 64448./.6561.; -212./.729.; 0.; 0.; 0. |]
-     ; [| 9017./.3168.; -355./.33.; 46732./.5247.; 49./.176.; -5103./.18656.; 0.; 0. |]
-     ; [| 35./.384.; 0.; 500./.1113.; 125./.192.; -2187./.6784.; 11./.84.; 0. |]
-    |]
+    [ [ 0.2 ]
+    ; [ 3./.40.; 9./.40. ]
+    ; [ 44./.45.; -56./.15.; 32./.9. ]
+    ; [ 19372./.6561.; -25360./.2187.; 64448./.6561.; -212./.729. ]
+    ; [ 9017./.3168.; -355./.33.; 46732./.5247.; 49./.176.; -5103./.18656. ]
+    ; [ 35./.384.; 0.; 500./.1113.; 125./.192.; -2187./.6784.; 11./.84. ]
+    ]
   let b =
-    [| 35./.384.; 0.; 500./.1113.; 125./.192.; -2187./.6784.; 11./.84.; 0. |]
+    [ 35./.384.; 0.; 500./.1113.; 125./.192.; -2187./.6784.; 11./.84.; 0. ]
   let b' =
-    [| 5179./.57600.; 0.; 7571./.16695.; 393./.640.; -92097./.339200.; 187./.2100.; 1./.40. |]
+    [ 5179./.57600.; 0.; 7571./.16695.; 393./.640.; -92097./.339200.; 187./.2100.; 1./.40. ]
 end
 
 (* An embedded Runge-Kutta pair over any float-scalared vector space,
@@ -122,7 +122,7 @@ end
 module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
   open VectorOps (V)
 
-  let n = Array.length T.b
+  let n = List.length T.b
   let safety = 0.9
   let max_steps = 1_000
   let exponent = -1.0 /. float_of_int (T.order + 1)
@@ -130,21 +130,18 @@ module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
   let norm v = sqrt (v <*> v)
 
   (* weighted combination of the stage vectors ks, by reconstruction or
-     Butcher row; rows are never empty and are zero-padded *)
-  let comb ks row =
-    let acc = ref (row.(0) *> ks.(0)) in
-    for j = 1 to n - 1 do acc := !acc <+> row.(j) *> ks.(j) done;
-    !acc
+     Butcher row; rows are never empty. *)
+  let comb (r::row) (k::ks) =
+    List.fold_left2 (fun a r k -> a <+> r *> k) (r *> k) row ks
 
   (* one step of size h: the propagated solution y_hi and the embedded
      estimate y_lo *)
   let stage f h (t, x) =
-    let ks = Array.make n x in
-    ks.(0) <- f t x;
-    for i = 1 to n - 1 do
-      ks.(i) <- f (t +. T.c.(i) *. h) (x <+> h *> comb ks T.a.(i - 1))
-    done;
-    (x <+> h *> comb ks T.b, x <+> h *> comb ks T.b')
+    (* NB. would rather build ks in reverse order by consing instead of appending.
+       This would require reversing b, b' and all the rows of a. *)
+    let foo ks ci ai = ks @ [f (t +. ci *. h) (x <+> h *> comb ai ks)] in
+    let ks = List.fold_left2 foo [f t x] T.c T.a in
+    (x <+> h *> comb T.b ks, x <+> h *> comb T.b' ks)
 
   let advance atol rtol kick f dt0 span (t0, x0) =
     let tend = t0 +. span in
