@@ -285,8 +285,10 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     (* mouse hints under the key list *)
     Cairo.move_to cr x0 (30. +. y_of_line n_left);
     Cairo.show_text cr "Click a body to select it; shift-click to set the reference body.";
-    Cairo.move_to cr x0 (50. +. y_of_line n_left);
-    Cairo.show_text cr "Scroll the wheel or drag with two fingers to zoom the view."
+    Cairo.move_to cr x0 (30. +. y_of_line (n_left + 1));
+    Cairo.show_text cr "Scroll the wheel or drag with two fingers to zoom the view.";
+    Cairo.move_to cr x0 (30. +. y_of_line (n_left + 2));
+    Cairo.show_text cr "Status bar W is half width of viewport."
   in
 
   let draw (width,height) cr st =
@@ -332,8 +334,8 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
       let fps = 1. /. spf_actual in
       let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
       let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
-      let text = Printf.sprintf "T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d SPAN: %7.2f ms, THRUST:%3d° %s MAG %d %s"
-                    t0 energy fps (1.0 /. st.spf_target) n_steps (1000. *. span)
+      let text = Printf.sprintf "W: %.3f, T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d SPAN: %7.2f ms, THRUST:%3d° %s MAG %d %s"
+                    (width /. (2. *. st.kx)) t0 energy fps (1.0 /. st.spf_target) n_steps (1000. *. span)
                     thrust_deg (mode_string st.thrust_mode) st.thrust_steps thrust_state
       in
       Cairo.set_source_rgb cr 0.9 0.9 0.9;
