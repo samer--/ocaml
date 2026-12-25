@@ -134,8 +134,8 @@ module Sim2D (I: Integrators.INTEGRATOR) = struct
       let h    = lambda coors (Tree.One ham) in
       let dhdq = lambda coors qd in
       let dhdp = lambda coors pd in
-      h, dhdq, dhdp in
-
+      h, dhdq, dhdp
+    in
     let h, dhdq', dhdp'         = symbolic_system (List.length bodies) in
     let pairlist_of_tree        = Tree.(List.map pair_of_two % list_of_seq) in
     let tree_of_list_pair (q,p) = Tree.(Two (of_pairs q, of_pairs p)) in
