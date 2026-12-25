@@ -21,6 +21,9 @@ end
 
 type thrust_mode = Absolute | Tangential | Radial
 
+(* which Lagrange points of the reference-selected pair to draw *)
+type lagrange_mode = Off | L45 | All
+
 type ('i, 's) state =
   { kx: float (* spatial zoom factor *)
   ; is: 'i
@@ -40,6 +43,7 @@ type ('i, 's) state =
   ; co_rotate: bool (* if true, rotate so thrust points up *)
   ; trails: Trails.t option
   ; relative_trails: bool
+  ; lagrange: lagrange_mode
   ; size: float * float (* drawing area size as of the last draw *)
   }
 
@@ -49,7 +53,7 @@ let dummy =
   { is=(); spf_target=0.0; spf_actual=0.0; co_rotate=false; show_help=false;
     kx=0.0; t_last=0.0; ds=(0.0, ()); stop=false; focus=None; selected=0; reference=0;
     thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0; thrust=None;
-    trails=Some (0, []); relative_trails=false; size=(0.0, 0.0) }
+    trails=Some (0, []); relative_trails=false; lagrange=Off; size=(0.0, 0.0) }
 
 let mode_string = function
   | Absolute -> "abs"
@@ -57,6 +61,12 @@ let mode_string = function
   | Radial -> "rad"
 
 let some_if b x = if b then Some x else None
+
+(* the Lagrange display mode as the pure module sees it *)
+let lagrange_mode = function
+  | Off -> None
+  | L45 -> Some Lagrange.L45
+  | All -> Some Lagrange.All
 let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
@@ -249,6 +259,11 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
     ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
+    ; (Char.code 'l', "l",  "cycle Lagrange points display",
+       fun s -> { s with lagrange = match s.lagrange with
+         | Off -> L45
+         | L45 -> All
+         | All -> Off })
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'Q', "Q",  "quit", fun s -> {s with stop=true})
     ]
@@ -299,6 +314,14 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     let uvec = thrust_vec st masses qs ps in
     let uphi = view_angle st.co_rotate uvec in
     let draw_trails cr = Option.iter (Trails.iter2 (trails cr) colours) st.trails in
+    let lagrange_points =
+      match lagrange_mode st.lagrange with
+      | None -> []
+      | Some mode ->
+        Lagrange.points ~mode
+          ~m_ref:(List.nth masses st.reference) ~q_ref:(List.nth qs st.reference)
+          ~m_sel:(List.nth masses st.selected) ~q_sel:(List.nth qs st.selected)
+    in
 
     in_zoomed_view cr cx cy st.kx (fun cr pixel ->
       (* render trails pre-zoom view or relative frame according to relative_trails *)
@@ -324,7 +347,27 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
         circle cr q_sel (2.0 *. pixel);
         Cairo.stroke cr;
         vector cr q_sel ((pixel *. thrust_len st.thrust_steps) *> uvec);
-        Cairo.stroke cr));
+        Cairo.stroke cr;
+
+        (* Lagrange points of the reference-selected pair *)
+        if lagrange_points <> [] then begin
+          Cairo.set_line_width cr (0.75 *. pixel);
+          set_rgb cr (0.85, 0.95, 0.75);
+          List.iter (fun (_, p) ->
+            cross cr p (2.5 *. pixel);
+            Cairo.stroke cr) lagrange_points
+        end));
+
+    (* Lagrange labels, in screen space *)
+    if lagrange_points <> [] then begin
+      Cairo.set_font_size cr 11.;
+      set_rgb cr (0.85, 0.95, 0.75);
+      List.iter (fun (label, p) ->
+        let a, b = relative_point uphi origin p in
+        let sx, sy = cx +. a *. st.kx, cy -. b *. st.kx in
+        Cairo.move_to cr sx sy;
+        Cairo.show_text cr label) lagrange_points
+    end;
 
     (* Status bar *)
     let draw_status (n_steps, span) =
@@ -405,7 +448,8 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
   ( { is=intcon.init spf; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; size=(0.,0.) },
+    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; lagrange=Off
+    ; size=(0.,0.) },
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE; `BUTTON_PRESS; `SCROLL ],
     [ Gtktools.link (fun cs -> cs#key_press) key_press
