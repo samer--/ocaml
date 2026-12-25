@@ -81,7 +81,6 @@ set it up, but you will have to edit it.
 
 ## To do
 
-   - adaptive step size for symplectic integrators (research needed)
    - Key to reload entire system from system file
    - Colour assignment to facilitate large clouds
    - Named bodies, print selected and reference in status line
@@ -89,6 +88,8 @@ set it up, but you will have to edit it.
    - Alternative norm for error estimation in adaptive RK 
         - position errors measured relative to nearest bodies, to fix close passes
         - energy error: prevent gain/loss of overall system error
+   - key to dump current state to system file
+   - show Lagrange points of reference and selected body
    - System file format extensions:
         - Special velocities (circular, escape) and positions (lagrange points)
         - Named colours
