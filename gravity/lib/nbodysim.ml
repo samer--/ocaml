@@ -62,6 +62,15 @@ let mode_string = function
 
 let some_if b x = if b then Some x else None
 
+(* which bodies play the sun and the planet of the Lagrange pair: the
+   focused body as sun and the reference body as planet, leaving the
+   selected body free to pilot; without a focus, or with the reference
+   focused, the reference-selected pair is used *)
+let lagrange_pair focus reference selected =
+  match focus with
+  | Some f when f <> reference -> (f, reference)
+  | _ -> (reference, selected)
+
 (* the Lagrange display mode as the pure module sees it *)
 let lagrange_mode = function
   | Off -> None
@@ -318,9 +327,10 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
       match lagrange_mode st.lagrange with
       | None -> []
       | Some mode ->
+        let sun, planet = lagrange_pair st.focus st.reference st.selected in
         Lagrange.points ~mode
-          ~m_ref:(List.nth masses st.reference) ~q_ref:(List.nth qs st.reference)
-          ~m_sel:(List.nth masses st.selected) ~q_sel:(List.nth qs st.selected)
+          ~m_sun:(List.nth masses sun) ~q_sun:(List.nth qs sun)
+          ~m_planet:(List.nth masses planet) ~q_planet:(List.nth qs planet)
     in
 
     in_zoomed_view cr cx cy st.kx (fun cr pixel ->

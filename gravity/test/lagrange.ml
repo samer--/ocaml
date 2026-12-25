@@ -36,10 +36,10 @@ let () =
   assert (abs_float (f l3) < 1.0e-6);
   assert (l1 > 0.0 && l1 < 0.99 && l2 > 1.01 && l2 < 3.0 && l3 < 0.0 && l3 > -1.0);
 
-  (* world transform: reference at (10,5), selected at (12,5) *)
+  (* world transform: sun at (10,5), planet at (12,5) *)
   let pts =
     Lagrange.points ~mode:Lagrange.All
-      ~m_ref:500.0 ~q_ref:(10.0, 5.0) ~m_sel:8.0 ~q_sel:(12.0, 5.0)
+      ~m_sun:500.0 ~q_sun:(10.0, 5.0) ~m_planet:8.0 ~q_planet:(12.0, 5.0)
   in
   let x1, _, _ = Lagrange.l123 (8.0 /. 508.0) in
   let pos name = List.assoc name pts in
@@ -52,13 +52,20 @@ let () =
   (* L45 mode draws only the equilateral pair *)
   let pts45 =
     Lagrange.points ~mode:Lagrange.L45
-      ~m_ref:500.0 ~q_ref:(0.0, 0.0) ~m_sel:8.0 ~q_sel:(2.0, 0.0)
+      ~m_sun:500.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(2.0, 0.0)
   in
   assert (List.length pts45 = 2);
   assert (List.for_all (fun (l, _) -> l = "L4" || l = "L5") pts45);
 
   (* degenerate pairs produce no points in any mode *)
   assert (Lagrange.points ~mode:Lagrange.All
-            ~m_ref:500.0 ~q_ref:(0.0, 0.0) ~m_sel:8.0 ~q_sel:(0.0, 0.0) = []);
+            ~m_sun:500.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(0.0, 0.0) = []);
   assert (Lagrange.points ~mode:Lagrange.All
-            ~m_ref:0.0 ~q_ref:(0.0, 0.0) ~m_sel:8.0 ~q_sel:(2.0, 0.0) = [])
+            ~m_sun:0.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(2.0, 0.0) = []);
+
+  (* the sim pairing: focused body as sun, reference as planet, so the
+     selected body stays free to pilot; without a focus, or with the
+     reference focused, the reference-selected pair is used *)
+  assert (Nbodysim.lagrange_pair (Some 2) 1 0 = (2, 1));
+  assert (Nbodysim.lagrange_pair None 1 0 = (1, 0));
+  assert (Nbodysim.lagrange_pair (Some 1) 1 0 = (1, 0))

@@ -49,9 +49,11 @@ will run a system with one sun, one planet, and two satellites of the planet.
 You can press 'Q' to exit.  You can use 's' to select different bodies, and the
 arrow keys to control and apply thrust to the selected body.  Click a body to
 select it, or shift-click to choose the reference body.  Press 'l' to show the
-Lagrange points of the reference and selected body pair (off, the equilateral
-L4/L5 pair, or all five points of the circular-restricted approximation).
-Scroll the wheel or drag with two fingers to zoom the view.
+Lagrange points of the reference body as the planet around the focused body as
+the sun (off, the equilateral L4/L5 pair, or all five points of the
+circular-restricted approximation), so the selected body stays free to pilot.
+Without a focus the reference and selected bodies are the pair.  Scroll the
+wheel or drag with two fingers to zoom the view.
 There are many other keyboard commands, which you can see by pressing 'h'. 
 
 The available systems are:
