@@ -326,7 +326,6 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
 
     (* Status bar *)
     let draw_status (n_steps, span) =
-      Cairo.select_font_face cr "Menlo";
       let energy = energy_of_state s0 in
       let t_now = get_time () in
       let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
@@ -344,6 +343,7 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
       t_now, spf_actual
     in
 
+    Cairo.select_font_face cr "Menlo"; (* for help and status bar *)
     if st.show_help then begin
       draw_help (width,height) cr;
       let t_now, spf_actual = draw_status (0, 0.0) in
