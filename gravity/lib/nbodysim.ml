@@ -21,9 +21,6 @@ end
 
 type thrust_mode = Absolute | Tangential | Radial
 
-(* which Lagrange points of the reference-selected pair to draw *)
-type lagrange_mode = Off | L45 | All
-
 type ('i, 's) state =
   { kx: float (* spatial zoom factor *)
   ; is: 'i
@@ -43,7 +40,7 @@ type ('i, 's) state =
   ; co_rotate: bool (* if true, rotate so thrust points up *)
   ; trails: Trails.t option
   ; relative_trails: bool
-  ; lagrange: lagrange_mode
+  ; lagrange: (int * int) option
   ; size: float * float (* drawing area size as of the last draw *)
   }
 
@@ -53,7 +50,7 @@ let dummy =
   { is=(); spf_target=0.0; spf_actual=0.0; co_rotate=false; show_help=false;
     kx=0.0; t_last=0.0; ds=(0.0, ()); stop=false; focus=None; selected=0; reference=0;
     thrust_angle=0.0; thrust_mode=Tangential; thrust_steps=0; thrust=None;
-    trails=Some (0, []); relative_trails=false; lagrange=Off; size=(0.0, 0.0) }
+    trails=Some (0, []); relative_trails=false; lagrange=None; size=(0.0, 0.0) }
 
 let mode_string = function
   | Absolute -> "abs"
@@ -61,21 +58,6 @@ let mode_string = function
   | Radial -> "rad"
 
 let some_if b x = if b then Some x else None
-
-(* which bodies play the sun and the planet of the Lagrange pair: the
-   focused body as sun and the reference body as planet, leaving the
-   selected body free to pilot; without a focus, or with the reference
-   focused, the reference-selected pair is used *)
-let lagrange_pair focus reference selected =
-  match focus with
-  | Some f when f <> reference -> (f, reference)
-  | _ -> (reference, selected)
-
-(* the Lagrange display mode as the pure module sees it *)
-let lagrange_mode = function
-  | Off -> None
-  | L45 -> Some Lagrange.L45
-  | All -> Some Lagrange.All
 let two_pi = 8. *. atan 1.0
 let next_body n i = (i + 1) mod n
 let impulse_factor = 2.0
@@ -144,6 +126,12 @@ let cross cr (x, y) r =
   Cairo.line_to cr (x +. r) y;
   Cairo.move_to cr x (y -. r);
   Cairo.line_to cr x (y +. r)
+
+let cross' cr (x, y) r =
+  Cairo.move_to cr (x -. r) (y -. r);
+  Cairo.line_to cr (x +. r) (y +. r);
+  Cairo.move_to cr (x +. r) (y -. r);
+  Cairo.line_to cr (x -. r) (y +. r)
 
 let vector cr (sx, sy) (dx, dy) =
   Cairo.move_to cr sx sy;
@@ -268,11 +256,10 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
     ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
-    ; (Char.code 'l', "l",  "cycle Lagrange points display",
+    ; (Char.code 'l', "l",  "toggle Lagrange points (latch reference and selected)",
        fun s -> { s with lagrange = match s.lagrange with
-         | Off -> L45
-         | L45 -> All
-         | All -> Off })
+         | None when s.reference <> s.selected -> Some (s.reference, s.selected)
+         | _ -> None })
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'Q', "Q",  "quit", fun s -> {s with stop=true})
     ]
@@ -323,16 +310,12 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     let uvec = thrust_vec st masses qs ps in
     let uphi = view_angle st.co_rotate uvec in
     let draw_trails cr = Option.iter (Trails.iter2 (trails cr) colours) st.trails in
-    let lagrange_points =
-      match lagrange_mode st.lagrange with
-      | None -> []
-      | Some mode ->
-        let sun, planet = lagrange_pair st.focus st.reference st.selected in
-        Lagrange.points ~mode
-          ~m_sun:(List.nth masses sun) ~q_sun:(List.nth qs sun)
-          ~m_planet:(List.nth masses planet) ~q_planet:(List.nth qs planet)
+    let lagrange_points = st.lagrange |> Option.map (fun (sun, planet) ->
+        (List.nth colours planet,
+         Lagrange.points ~mode:All
+           ~m_sun:(List.nth masses sun) ~q_sun:(List.nth qs sun)
+           ~m_planet:(List.nth masses planet) ~q_planet:(List.nth qs planet)))
     in
-
     in_zoomed_view cr cx cy st.kx (fun cr pixel ->
       (* render trails pre-zoom view or relative frame according to relative_trails *)
       Cairo.set_line_width cr (0.5 *. pixel);
@@ -349,7 +332,7 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
 
         Cairo.set_line_width cr (0.75 *. pixel);
         set_rgb cr (List.nth colours st.reference);
-        cross cr (List.nth qs st.reference) (3.0 *. pixel);
+        cross' cr (List.nth qs st.reference) (2.4 *. pixel);
         Cairo.stroke cr;
 
         let q_sel = List.nth qs st.selected in
@@ -360,24 +343,24 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
         Cairo.stroke cr;
 
         (* Lagrange points of the reference-selected pair *)
-        if lagrange_points <> [] then begin
+        lagrange_points |> Option.iter (fun (colour, points) ->
           Cairo.set_line_width cr (0.75 *. pixel);
-          set_rgb cr (0.85, 0.95, 0.75);
-          List.iter (fun (_, p) ->
-            cross cr p (2.5 *. pixel);
-            Cairo.stroke cr) lagrange_points
-        end));
+          set_rgb cr colour;
+          points |> List.iter (fun (_, p) ->
+            cross cr p (2.0 *. pixel);
+            Cairo.stroke cr)
+        )));
 
     (* Lagrange labels, in screen space *)
-    if lagrange_points <> [] then begin
+    lagrange_points |> Option.iter (fun (_, points) ->
       Cairo.set_font_size cr 11.;
-      set_rgb cr (0.85, 0.95, 0.75);
+      set_rgb cr (0.85, 0.85, 0.85);
       List.iter (fun (label, p) ->
-        let a, b = relative_point uphi origin p in
-        let sx, sy = cx +. a *. st.kx, cy -. b *. st.kx in
+        let a, b = st.kx *> relative_point uphi origin p in
+        let sx, sy = cx +. a, cy -. b in
         Cairo.move_to cr sx sy;
-        Cairo.show_text cr label) lagrange_points
-    end;
+        Cairo.show_text cr label) points
+    );
 
     (* Status bar *)
     let draw_status (n_steps, span) =
@@ -458,8 +441,8 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
   ( { is=intcon.init spf; spf_target=spf; spf_actual=spf
     ; kx=80.0; t_last=t_start; ds=(0.0, s0); stop=false; focus=None; co_rotate=false
     ; show_help=false; selected=0; reference=0; thrust_angle=0.0; thrust_mode=Tangential
-    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false; lagrange=Off
-    ; size=(0.,0.) },
+    ; thrust_steps=0; thrust=None; trails = Some empty_trails; relative_trails=false
+    ; lagrange=None; size=(0.,0.) },
     (fun s -> s.spf_target), (fun s -> s.stop), draw,
     [ `KEY_PRESS; `KEY_RELEASE; `BUTTON_PRESS; `SCROLL ],
     [ Gtktools.link (fun cs -> cs#key_press) key_press

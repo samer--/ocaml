@@ -93,7 +93,6 @@ set it up, but you will have to edit it.
         - position errors measured relative to nearest bodies, to fix close passes
         - energy error: prevent gain/loss of overall system error
    - key to dump current state to system file
-   - show Lagrange points of reference and selected body
    - System file format extensions:
         - Special velocities (circular, escape) and positions (lagrange points)
         - Named colours

@@ -5,24 +5,15 @@
 
 open Gravlib
 
-let close a b = abs_float (a -. b) < 1.0e-9
-let close_pt (a, b) (c, d) = close a c && close b d
 let approx a b eps = abs_float (a -. b) < eps
 let sqrt3 = sqrt 3.0
 
 let () =
-  (* L4/L5: the equilateral vertices, exact for any mass ratio *)
-  let l4, l5 = Lagrange.l45 0.2 in
-  assert (close_pt l4 (0.5, sqrt3 /. 2.0));
-  assert (close_pt l5 (0.5, ~-.sqrt3 /. 2.0));
-  let l4b, _ = Lagrange.l45 0.5 in
-  assert (close_pt l4b (0.5, sqrt3 /. 2.0));
-
   (* collinear roots at the Earth-Moon ratio, vs the classical
      expansion through (mu/3)^(2/3): L1/L2 at 1 -+ c + c^2/3, L3 at
      -1+7mu/12 *)
   let mu = 0.012153 in
-  let l1, l2, l3 = Lagrange.l123 mu in
+  let l1, l2, l3 = Lagrange.(l123 mu) in
   let cbrt_mu3 = (mu /. 3.0) ** (1.0 /. 3.0) in
   let cbrt2 = cbrt_mu3 ** 2.0 in
   assert (approx l1 (1.0 -. cbrt_mu3 +. cbrt2 /. 3.0) 1.0e-3);
@@ -41,7 +32,7 @@ let () =
     Lagrange.points ~mode:Lagrange.All
       ~m_sun:500.0 ~q_sun:(10.0, 5.0) ~m_planet:8.0 ~q_planet:(12.0, 5.0)
   in
-  let x1, _, _ = Lagrange.l123 (8.0 /. 508.0) in
+  let x1, _, _ = Lagrange.(l123 (8.0 /. 508.0)) in
   let pos name = List.assoc name pts in
   assert (approx (fst (pos "L4")) 11.0 1.0e-9);
   assert (approx (snd (pos "L4")) (5.0 +. 2.0 *. sqrt3 /. 2.0) 1.0e-9);
@@ -62,10 +53,3 @@ let () =
             ~m_sun:500.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(0.0, 0.0) = []);
   assert (Lagrange.points ~mode:Lagrange.All
             ~m_sun:0.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(2.0, 0.0) = []);
-
-  (* the sim pairing: focused body as sun, reference as planet, so the
-     selected body stays free to pilot; without a focus, or with the
-     reference focused, the reference-selected pair is used *)
-  assert (Nbodysim.lagrange_pair (Some 2) 1 0 = (2, 1));
-  assert (Nbodysim.lagrange_pair None 1 0 = (1, 0));
-  assert (Nbodysim.lagrange_pair (Some 1) 1 0 = (1, 0))
