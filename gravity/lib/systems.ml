@@ -68,3 +68,19 @@ let to_string ((name, desc), bodies) : string =
       (f mass) (point pos) (point vel) (f r) (f g) (f b)
   in
   Printf.sprintf "(%s\n  (desc \"%s\")%s)" name desc (String.concat "" (List.map body bodies))
+
+let load path =
+  let contents =
+    Format.printf "Loading system from %s..." path;
+    let ic = open_in path in
+    let s = really_input_string ic (in_channel_length ic) in
+    close_in ic; s
+  in
+  let (name, desc), bodies = parse contents in
+  (bodies, ((if name = "" then Filename.basename path else name), desc))
+
+let save path (bodies, name_desc) =
+  let contents = to_string (name_desc, bodies) in
+  let oc = open_out path in
+  output_string oc contents;
+  close_out oc

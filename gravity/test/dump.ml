@@ -34,7 +34,7 @@ let () =
   assert (fst (fst dumped) = "snapshot");
 
   (* the dump filename is a timestamped, filename-safe name *)
-  let s = Nbodysim.timestamp () in
+  let s = Nbodysim.dump_name () in
   assert (String.length s >= 12);
-  assert (String.sub s 0 5 = "dump-");
+  assert (String.sub s 0 4 = "dump");
   assert (not (String.contains s '/') && not (String.contains s ' '))

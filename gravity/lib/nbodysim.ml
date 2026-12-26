@@ -90,14 +90,12 @@ let normalize v =
 
 let velocity mass p = if mass > 0.0 then p </ mass else (0.0, 0.0)
 
-(* a collision-free, filename-safe name for a state dump: the local
-   time to the millisecond, prefixed with "dump-" *)
-let timestamp () =
+(* filename for a state dump: supports up to one dump per second *)
+let dump_name () =
   let now = Unix.gettimeofday () in
   let t = Unix.localtime now in
-  let ms = int_of_float (Float.rem now 1.0 *. 1000.0) in
-  Printf.sprintf "dump-%04d-%02d-%02d-%02d%02d%02d-%03d"
-    (t.tm_year + 1900) (t.tm_mon + 1) t.tm_mday t.tm_hour t.tm_min t.tm_sec ms
+  Printf.sprintf "dump%04d-%02d-%02dT%02d:%02d:%02d.sexp"
+    (t.tm_year + 1900) (t.tm_mon + 1) t.tm_mday t.tm_hour t.tm_min t.tm_sec
 
 let rel_velocity masses ps sel ref =
   let nth_velocity n = velocity (List.nth masses n) (List.nth ps n) in
@@ -198,7 +196,7 @@ let view_spec s =
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
 
 
-let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) (name, desc) masses colours spf t_start dump_dir =
+let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) name_desc masses colours spf t_start dump_dir =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
   let nbodies = List.length masses in
@@ -230,6 +228,16 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) (name,
     {s with thrust_angle = wrap_angle (s.thrust_angle +. k *. two_pi /. 64.0)}
   in
 
+  let dump (_, (qs, ps)) =
+    let mk_body (rgb, (m, (q, p))) = (rgb, (m, q, velocity m p)) in
+    let bodies = List.(map mk_body (combine colours (combine masses (combine qs ps)))) in
+    let path = Filename.concat dump_dir (dump_name ()) in
+    try
+      Systems.save path (bodies, name_desc);
+      Format.printf "Dumped %d bodies to %s\n%!" (List.length qs) path
+    with Sys_error m ->
+      Format.eprintf "Error dumping to %s: %s\n%!" path m;
+  in
   let bindings =
     [ (Char.code '<', "<",  "slower frame rate (more steps per frame)", scale_frame_rate 1.25)
     ; (Char.code '>', ">",  "faster frame rate (fewer steps per frame)", scale_frame_rate 0.8)
@@ -242,23 +250,7 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) (name,
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities",
        fun s -> {s with ds=(0.0,s0); trails = Option.map (fun _ -> empty_trails) s.trails})
-    ; (Char.code 'd', "d",  "dump the current state to a system file",
-       fun s ->
-         let _, (qs, ps) = s.ds in
-         let bodies = List.map (fun (colour, (mass, (q, p))) ->
-           (colour, (mass, q, velocity mass p)))
-           (List.combine colours (List.combine masses (List.combine qs ps)))
-         in
-         let contents = Systems.to_string ((name, desc), bodies) in
-         let path = Filename.concat dump_dir (timestamp () ^ ".sexp") in
-         (try
-            let oc = open_out path in
-            output_string oc contents;
-            close_out oc;
-            Format.printf "Dumped %d bodies to %s\n%!" (List.length qs) path
-          with Sys_error m ->
-            Format.eprintf "Cannot dump to %s: %s\n%!" path m);
-         s)
+    ; (Char.code 'd', "d",  "dump the current state to a system file", fun s -> dump s.ds; s)
     ; (Char.code 's', "s",  "select the next body", fun s -> {s with selected = next_body nbodies s.selected})
     ; (Char.code 'S', "S",  "select the next reference body", fun s -> {s with reference = next_body nbodies s.reference})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})

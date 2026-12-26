@@ -128,16 +128,7 @@ let dump_dir =
 (* ---- Main ---- *)
 
 let load_system_file path =
-  let contents =
-    Format.printf "Loading system from %s..." path;
-    let ic = open_in path in
-    let s = really_input_string ic (in_channel_length ic) in
-    close_in ic; s
-  in
-  try
-    let (name, desc), bodies = Systems.parse contents in
-    (bodies, ((if name = "" then Filename.basename path else name), desc))
-  with
+  try Systems.load path with
   | Systems.Parse_error m -> Printf.eprintf "%s: %s\n" path m; exit 1
   | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
 
