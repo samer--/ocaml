@@ -25,3 +25,7 @@
 (test
  (name systems)
  (libraries gravlib))
+
+(test
+ (name lagrange)
+ (libraries gravlib))

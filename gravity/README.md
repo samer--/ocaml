@@ -48,8 +48,11 @@ transitions to a quadratic energy well. For example
 will run a system with one sun, one planet, and two satellites of the planet.
 You can press 'Q' to exit.  You can use 's' to select different bodies, and the
 arrow keys to control and apply thrust to the selected body.  Click a body to
-select it, or shift-click to choose the reference body.  Scroll the wheel or
-drag with two fingers to zoom the view.
+select it, or shift-click to choose the reference body.  Press 'l' to show the
+Lagrange points of the current reference and selected bodies (the five points
+of the circular-restricted approximation); the pair is latched, so you can
+then select another body and pilot it into the points, and 'L' hides them.
+Scroll the wheel or drag with two fingers to zoom the view.
 There are many other keyboard commands, which you can see by pressing 'h'. 
 
 The available systems are:
@@ -89,7 +92,6 @@ set it up, but you will have to edit it.
         - position errors measured relative to nearest bodies, to fix close passes
         - energy error: prevent gain/loss of overall system error
    - key to dump current state to system file
-   - show Lagrange points of reference and selected body
    - System file format extensions:
         - Special velocities (circular, escape) and positions (lagrange points)
         - Named colours
