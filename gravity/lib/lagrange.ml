@@ -40,7 +40,7 @@ let bisect f lo hi =
 let l123 mu = let f = bisect (residual mu) in (f 0. 1., f 1. 3., f (-1.) 0.)
 let rotate90 (x, y) = ~-.y, x
 
-(* Labelled world positions of the mode's points, or [] when the pair
+(* Labelled world positions of the five points, or [] when the pair
    degenerates (zero separation or a non-positive mass). *)
 let points ~m_sun ~q_sun ~m_planet ~q_planet =
   if m_sun <= 0.0 || m_planet <= 0.0 then []
