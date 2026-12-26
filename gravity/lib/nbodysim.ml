@@ -256,8 +256,8 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
     ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
-    ; (Char.code 'l', "L",  "hide Lagrange points", fun s -> {s with lagrange=None})
-    ; (Char.code 'l', "l",  "show Lagrange points for reference and selected bodies",
+    ; (Char.code 'L', "L",  "hide Lagrange points", fun s -> {s with lagrange=None})
+    ; (Char.code 'l', "l",  "show Lagrange points",
        fun s -> if s.reference = s.selected then s else { s with lagrange=Some (s.reference, s.selected)})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'Q', "Q",  "quit", fun s -> {s with stop=true})
