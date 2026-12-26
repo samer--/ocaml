@@ -14,9 +14,6 @@
 
 open Algebra.VectorOps (Algebra.Float2D)
 
-(* which points to compute: the equilateral pair only, or all five *)
-type mode = L45 | All
-
 (* L4 and L5 in the frame: the two equilateral vertices. They are
    independent of the mass ratio at this origin. *)
 let l4, l5 = let b = 0.5 *. sqrt 3.0 in (0.5, b), (0.5, ~-.b)
@@ -45,7 +42,7 @@ let rotate90 (x, y) = ~-.y, x
 
 (* Labelled world positions of the mode's points, or [] when the pair
    degenerates (zero separation or a non-positive mass). *)
-let points ~mode ~m_sun ~q_sun ~m_planet ~q_planet =
+let points ~m_sun ~q_sun ~m_planet ~q_planet =
   if m_sun <= 0.0 || m_planet <= 0.0 then []
   else
     let d = q_planet <-> q_sun in
@@ -55,9 +52,6 @@ let points ~mode ~m_sun ~q_sun ~m_planet ~q_planet =
       let u = d </ r in
       let v = rotate90 u in
       let at (a, b) = q_sun <+> r *> (a *> u <+> b *> v) in
-      let eq = [ ("L4", at l4); ("L5", at l5) ] in
-      match mode with
-      | L45 -> eq
-      | All ->
-        let x1, x2, x3 = l123 (m_planet /. (m_sun +. m_planet)) in
-        [ ("L1", at (x1, 0.0)); ("L2", at (x2, 0.0)); ("L3", at (x3, 0.0)) ] @ eq
+      let x1, x2, x3 = l123 (m_planet /. (m_sun +. m_planet)) in
+      [ ("L1", at (x1, 0.0)); ("L2", at (x2, 0.0)); ("L3", at (x3, 0.0));
+        ("L4", at l4); ("L5", at l5) ]

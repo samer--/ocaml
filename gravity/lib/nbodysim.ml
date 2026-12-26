@@ -256,10 +256,9 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     ; (Char.code 'u', "u",  "toggle co-rotation of view with thrust", fun s -> {s with co_rotate = not s.co_rotate})
     ; (Char.code 't', "t",  "toggle motion trails", fun s -> {s with trails = toggle_trails s.trails})
     ; (Char.code 'm', "m",  "toggle trail mode (abs/rel)", fun s -> {s with relative_trails = not s.relative_trails})
-    ; (Char.code 'l', "l",  "toggle Lagrange points (latch reference and selected)",
-       fun s -> { s with lagrange = match s.lagrange with
-         | None when s.reference <> s.selected -> Some (s.reference, s.selected)
-         | _ -> None })
+    ; (Char.code 'l', "L",  "hide Lagrange points", fun s -> {s with lagrange=None})
+    ; (Char.code 'l', "l",  "show Lagrange points for reference and selected bodies",
+       fun s -> if s.reference = s.selected then s else { s with lagrange=Some (s.reference, s.selected)})
     ; (Char.code 'h', "h",  "toggle this help screen", fun s -> {s with show_help = not s.show_help})
     ; (Char.code 'Q', "Q",  "quit", fun s -> {s with stop=true})
     ]
@@ -312,7 +311,7 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     let draw_trails cr = Option.iter (Trails.iter2 (trails cr) colours) st.trails in
     let lagrange_points = st.lagrange |> Option.map (fun (sun, planet) ->
         (List.nth colours planet,
-         Lagrange.points ~mode:All
+         Lagrange.points
            ~m_sun:(List.nth masses sun) ~q_sun:(List.nth qs sun)
            ~m_planet:(List.nth masses planet) ~q_planet:(List.nth qs planet)))
     in
@@ -342,7 +341,7 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
         vector cr q_sel ((pixel *. thrust_len st.thrust_steps) *> uvec);
         Cairo.stroke cr;
 
-        (* Lagrange points of the reference-selected pair *)
+        (* Lagrange points if enabled *)
         lagrange_points |> Option.iter (fun (colour, points) ->
           Cairo.set_line_width cr (0.75 *. pixel);
           set_rgb cr colour;
@@ -351,7 +350,7 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
             Cairo.stroke cr)
         )));
 
-    (* Lagrange labels, in screen space *)
+    (* Lagrange point labels, in screen space *)
     lagrange_points |> Option.iter (fun (_, points) ->
       Cairo.set_font_size cr 11.;
       set_rgb cr (0.85, 0.85, 0.85);

@@ -29,8 +29,7 @@ let () =
 
   (* world transform: sun at (10,5), planet at (12,5) *)
   let pts =
-    Lagrange.points ~mode:Lagrange.All
-      ~m_sun:500.0 ~q_sun:(10.0, 5.0) ~m_planet:8.0 ~q_planet:(12.0, 5.0)
+    Lagrange.points ~m_sun:500.0 ~q_sun:(10.0, 5.0) ~m_planet:8.0 ~q_planet:(12.0, 5.0)
   in
   let x1, _, _ = Lagrange.(l123 (8.0 /. 508.0)) in
   let pos name = List.assoc name pts in
@@ -40,16 +39,6 @@ let () =
   assert (approx (snd (pos "L1")) 5.0 1.0e-9);
   assert (List.length pts = 5);
 
-  (* L45 mode draws only the equilateral pair *)
-  let pts45 =
-    Lagrange.points ~mode:Lagrange.L45
-      ~m_sun:500.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(2.0, 0.0)
-  in
-  assert (List.length pts45 = 2);
-  assert (List.for_all (fun (l, _) -> l = "L4" || l = "L5") pts45);
-
   (* degenerate pairs produce no points in any mode *)
-  assert (Lagrange.points ~mode:Lagrange.All
-            ~m_sun:500.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(0.0, 0.0) = []);
-  assert (Lagrange.points ~mode:Lagrange.All
-            ~m_sun:0.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(2.0, 0.0) = []);
+  assert (Lagrange.points ~m_sun:500.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(0.0, 0.0) = []);
+  assert (Lagrange.points ~m_sun:0.0 ~q_sun:(0.0, 0.0) ~m_planet:8.0 ~q_planet:(2.0, 0.0) = []);
