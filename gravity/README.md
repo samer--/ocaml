@@ -52,8 +52,8 @@ select it, or shift-click to choose the reference body.  Press 'l' to show the
 Lagrange points of the current reference and selected bodies (the five points
 of the circular-restricted approximation); the pair is latched, so you can
 then select another body and pilot it into the points, and 'L' hides them.
-Press 'd' (when started with --dump-file PATH) to write the current positions
-and velocities to that path as a system file.
+Press 'd' to write the current positions and velocities to a timestamped
+system file in --dump-dir (default: the current directory).
 Scroll the wheel or drag with two fingers to zoom the view.
 There are many other keyboard commands, which you can see by pressing 'h'. 
 

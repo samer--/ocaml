@@ -31,4 +31,10 @@ let () =
   let dumped = Gravlib.Systems.parse (Gravlib.Systems.to_string (("snapshot", "dumped me"), bodies)) in
   let vels = List.map (fun (_, (_, _, v)) -> v) (snd dumped) in
   assert (vels = [ (1.0, 2.0); (2.0, 0.0) ]);
-  assert (fst (fst dumped) = "snapshot")
+  assert (fst (fst dumped) = "snapshot");
+
+  (* the dump filename is a timestamped, filename-safe name *)
+  let s = Nbodysim.timestamp () in
+  assert (String.length s >= 12);
+  assert (String.sub s 0 5 = "dump-");
+  assert (not (String.contains s '/') && not (String.contains s ' '))
