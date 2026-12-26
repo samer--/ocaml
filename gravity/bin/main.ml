@@ -84,8 +84,8 @@ open Cmdliner
 let system =
   let doc = "Predefined system to simulate." in
   let docv = "SYSTEM" in
-  let choices = Arg.enum (List.map (fun ((n,_),b) -> (n,(b,n))) systems) in
-  let default = let ((n,_),b) = List.nth systems 2 in (b,n) in
+  let choices = Arg.enum (List.map (fun ((n,d),b) -> (n,(b,(n,d)))) systems) in
+  let default = let ((n,d),b) = List.nth systems 2 in (b,(n,d)) in
   Arg.(value & opt choices default & info ["system"; "s"] ~doc ~docv)
 
 let integrator =
@@ -120,25 +120,22 @@ let system_file =
              see the README for the format." in
   Arg.(value & opt (some string) None & info ["system-file"] ~doc ~docv:"PATH")
 
+let dump_dir =
+  let doc = "Directory for d-key state dumps; each press writes a \
+             timestamped system file there (default: the current directory)." in
+  Arg.(value & opt string "." & info ["dump-dir"] ~doc ~docv:"DIR")
+
 (* ---- Main ---- *)
 
 let load_system_file path =
-  let contents =
-    Format.printf "Loading system from %s..." path;
-    let ic = open_in path in
-    let s = really_input_string ic (in_channel_length ic) in
-    close_in ic; s
-  in
-  try
-    let (name, _), bodies = Systems.parse contents in
-    (bodies, if name = "" then Filename.basename path else name)
-  with
+  try Systems.load path with
   | Systems.Parse_error m -> Printf.eprintf "%s: %s\n" path m; exit 1
   | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
 
-let run sys integrator_name fps0 softness bench_iters file_path =
+let run sys integrator_name fps0 softness bench_iters file_path dump_dir =
   let open Utils in
-  let system, system_name = Option.fold ~none:sys ~some:load_system_file file_path in
+  let system, (system_name, system_desc) =
+    Option.fold ~none:sys ~some:load_system_file file_path in
   let (module Integrator) =
     fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
   in
@@ -165,7 +162,8 @@ let run sys integrator_name fps0 softness bench_iters file_path =
     let run () = ignore (iterate num_iter step (is, (0.0, s0))) in
     Bench.bench [Bench.Test.create ~name run]
   | None ->
-    Nbodysim.gtk_system grav masses colours (1.0 /. fps0) (get_time () +. 0.5)
+    Nbodysim.gtk_system grav (system_name, system_desc) masses colours
+      (1.0 /. fps0) (get_time () +. 0.5) dump_dir
     |> Gtktools.(with_system setup_pixmap_backing animate_with_loop)
 
 let cmd =
@@ -196,6 +194,6 @@ let cmd =
         `P "Report bugs at https://github.com/samer--/ocaml/issues" ]
   in
   let info = Cmd.info "gravity" ~version:"2.0" ~doc ~sdocs ~exits ~man in
-  Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench $ system_file)
+  Cmd.v info Term.(const run $ system $ integrator $ fps $ softness $ bench $ system_file $ dump_dir)
 
 let () = if not !Sys.interactive then exit (Cmd.eval cmd) else ()
