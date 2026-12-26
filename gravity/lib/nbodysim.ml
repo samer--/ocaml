@@ -88,8 +88,9 @@ let normalize v =
   let n = norm v in
   n, if n > 0.0 then (v </ n) else (0.0, 0.0)
 
+let velocity mass p = if mass > 0.0 then p </ mass else (0.0, 0.0)
+
 let rel_velocity masses ps sel ref =
-  let velocity mass p = if mass > 0.0 then p </ mass else (0.0, 0.0) in
   let nth_velocity n = velocity (List.nth masses n) (List.nth ps n) in
   nth_velocity sel <-> nth_velocity ref
 
@@ -188,7 +189,7 @@ let view_spec s =
     (s.focus, (some_if s.co_rotate (s.thrust_mode, s.thrust_angle, s.selected, s.reference)))
 
 
-let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses colours spf t_start =
+let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) (name, desc) masses colours spf t_start dump_file =
 
   let v_ref = typical_speed masses (snd s0) /. 32.0 in
   let nbodies = List.length masses in
@@ -232,6 +233,25 @@ let gtk_system (energy_of_state, (intcon : _ Integrators.controller), s0) masses
     ; (Char.code '=', "=",  "zoom in", fun s -> {s with kx=s.kx*.1.25})
     ; (Char.code 'i', "i",  "reset to initial positions and velocities",
        fun s -> {s with ds=(0.0,s0); trails = Option.map (fun _ -> empty_trails) s.trails})
+    ; (Char.code 'd', "d",  "dump the current state to a system file",
+       fun s ->
+         (match dump_file with
+          | None -> ()
+          | Some path ->
+            let _, (qs, ps) = s.ds in
+            let bodies = List.map (fun (colour, (mass, (q, p))) ->
+              (colour, (mass, q, velocity mass p)))
+              (List.combine colours (List.combine masses (List.combine qs ps)))
+            in
+            let contents = Systems.to_string ((name, desc), bodies) in
+            (try
+               let oc = open_out path in
+               output_string oc contents;
+               close_out oc;
+               Format.printf "Dumped %d bodies to %s\n%!" (List.length qs) path
+             with Sys_error m ->
+               Format.eprintf "Cannot dump to %s: %s\n%!" path m));
+         s)
     ; (Char.code 's', "s",  "select the next body", fun s -> {s with selected = next_body nbodies s.selected})
     ; (Char.code 'S', "S",  "select the next reference body", fun s -> {s with reference = next_body nbodies s.reference})
     ; (Char.code '0', "0",  "centre view on origin", fun s -> {s with focus=None})

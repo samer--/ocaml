@@ -29,3 +29,7 @@
 (test
  (name lagrange)
  (libraries gravlib))
+
+(test
+ (name dump)
+ (libraries gravlib))

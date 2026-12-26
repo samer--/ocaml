@@ -56,3 +56,15 @@ let parse input : system =
      non_empty "no bodies" (List.filter_map body p))
   | List _ -> failf "the system name must be an atom"
   | Atom _ -> failf "expected a list for the system"
+
+(* Render a system in the loadable format: a name atom, a quoted desc,
+   then one (body ...) form per body. Floats are printed with
+   string_of_float, which round-trips exactly through float_of_string. *)
+let to_string ((name, desc), bodies) : string =
+  let f = string_of_float in
+  let point (x, y) = f x ^ " " ^ f y in
+  let body ((r, g, b), (mass, pos, vel)) =
+    Printf.sprintf "\n  (body (mass %s) (pos %s) (vel %s) (colour %s %s %s))"
+      (f mass) (point pos) (point vel) (f r) (f g) (f b)
+  in
+  Printf.sprintf "(%s\n  (desc \"%s\")%s)" name desc (String.concat "" (List.map body bodies))
