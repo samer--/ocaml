@@ -30,8 +30,10 @@ The ideas behind this implementation are:
 You need an OCaml with packages lablgtk3, cairo2 and cmdliner.
 You might also need an X11 server unless you have a Gtk built for Mac OS using the native
 graphics system. The optional web build also needs Melange (tested with
-`melange.6.0.1-414` on OCaml 4.14 and Dune 3.20). You can do
-`opam install . --deps-only` to install OCaml dependencies.
+`melange.5.1.0-414` on OCaml 4.14 and Dune 3.20; Melange 6+ currently conflicts
+with `core_bench` on OCaml 4.14 because they require incompatible `ppxlib`
+versions). You can do `opam install . --deps-only` to install OCaml
+dependencies.
 
 ## Building
 

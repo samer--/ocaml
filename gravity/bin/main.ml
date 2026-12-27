@@ -77,6 +77,7 @@ let run sys integrator_name fps0 softness bench_iters file_path dump_dir =
 
   match bench_iters with
   | Some num_iter ->
+    let open Core_bench in
     let energy_of_state, intcon, s0 = grav in
     let is = intcon.init (1.0 /. fps0) in
     let no_kick = Fun.(const id) in
@@ -85,12 +86,9 @@ let run sys integrator_name fps0 softness bench_iters file_path dump_dir =
       let _, is', st' = intcon.advance is no_kick st in
       is', st'
     in
-    let t0 = Desktop.now () in
-    ignore (iterate num_iter step (is, (0.0, s0)));
-    let elapsed = Desktop.now () -. t0 in
     let name = Printf.sprintf "system %s" system_name in
-    Format.printf "%s: %d iterations in %.3f s (%.1f iters/s)\n%!"
-      name num_iter elapsed (float_of_int num_iter /. elapsed)
+    let run () = ignore (iterate num_iter step (is, (0.0, s0))) in
+    Bench.bench [Bench.Test.create ~name run]
   | None ->
     let module App = Nbodysim.Make (Cairo_render) in
     let app = App.app grav (system_name, system_desc) masses colours

@@ -440,7 +440,7 @@ let app (energy_of_state, (intcon : _ Integrators.controller), s0) name_desc mas
       let t_now = now () in
       let spf_actual = 0.98 *. st.spf_actual +. 0.02 *. (t_now -. st.t_last) in
       let fps = 1. /. spf_actual in
-      let thrust_deg = int_of_float (Float.round (st.thrust_angle *. (180.0 /. Float.pi))) in
+      let thrust_deg = int_of_float (Utils.round_float (st.thrust_angle *. (180.0 /. Float.pi))) in
       let thrust_state = match st.thrust with None -> "off" | Some 1.0 -> "fwd" | Some _ -> "rev" in
       let text = Printf.sprintf "W: %.3f, T:%6.2f, H:%8.5g, FPS:%4.0f(%.0f), N: %d SPAN: %7.2f ms, THRUST:%3d deg %s MAG %d %s"
                     (width /. (2. *. st.kx)) t0 energy fps (1.0 /. st.spf_target) n_steps (1000. *. span)

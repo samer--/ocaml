@@ -21,7 +21,7 @@
  (name gravity)
  (synopsis "Gravity simulator")
  (description "Gravity simulator with equations of motion derived by differentiation of Hamiltonian.")
- (depends ocaml dune cmdliner lablgtk3 cairo2 melange)
+ (depends ocaml dune core_bench cmdliner lablgtk3 cairo2 (melange (and (>= 5.0) (< 6.0))))
  (allow_empty)
  (tags
   (topics "to describe" your project)))

@@ -64,7 +64,12 @@ let rec list_flip_fold2 f = function
 let rec repeat n thunk =
   if n=0 then () else (thunk (); repeat (n-1) thunk)
 
+(* Float.round is not implemented by Melange 5.1, so use floor/ceil. *)
+let round_float x =
+  if x >= 0.0 then floor (x +. 0.5) else ceil (x -. 0.5)
+
 (* Format a float nicely: strip trailing .0 for integers, use %g for others *)
 let float_str x =
-  if Float.is_integer x then Printf.sprintf "%.0f" x
+  (* Float.is_integer uses caml_trunc_float, unavailable in Melange 5.1. *)
+  if Float.is_finite x && x = floor x then Printf.sprintf "%.0f" x
   else Printf.sprintf "%g" x

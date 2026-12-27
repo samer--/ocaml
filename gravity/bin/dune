@@ -1,7 +1,7 @@
 (executable
  (name main)
  (public_name gravity)
- (libraries gravlib gravdesktop cmdliner cairo2 lablgtk3))
+ (libraries gravlib gravdesktop core_bench cmdliner cairo2 lablgtk3))
 
 (env
   (dev

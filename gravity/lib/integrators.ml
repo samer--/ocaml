@@ -29,7 +29,7 @@ module EqualStepsController = struct
   type t = int * float
 
   let scale_int factor n =
-    let n' = F.(max 1.0 (round (factor *. (of_int n)))) |> int_of_float in
+    let n' = F.(max 1.0 (Utils.round_float (factor *. (of_int n)))) |> int_of_float in
     F.of_int n' /. F.of_int n, n'
 
   let init span = 32, span /. 32.0

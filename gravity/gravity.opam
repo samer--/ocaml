@@ -13,10 +13,11 @@ bug-reports: "https://github.com/samer--/ocaml/issues"
 depends: [
   "ocaml"
   "dune" {>= "3.18"}
+  "core_bench"
   "cmdliner"
   "lablgtk3"
   "cairo2"
-  "melange"
+  "melange" {>= "5.0" & < "6.0"}
   "odoc" {with-doc}
 ]
 build: [
