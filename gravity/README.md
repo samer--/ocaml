@@ -78,6 +78,24 @@ an S-expression whose head is the system name and whose items are properties:
 A complete example is checked in as `examples/sun-two-planets-moons.sexp`
 (the same system as the built-in of that name).
 
+## Running in a web browser (GTK Broadway)
+
+The native GTK3 application can be displayed in a web browser without
+recompiling, using GTK's Broadway backend. This requires `broadwayd` (usually
+provided by the `libgtk-3-bin` package on Debian/Ubuntu) and a GTK3 build that
+includes the Broadway backend.
+
+Run `make broadway` (or `scripts/broadway.sh --system sun-planet-moons`) and
+open <http://127.0.0.1:8085/>. Arguments after the script name are passed to
+`gravity`; `BROADWAY_DISPLAY` and `BROADWAY_PORT` can override the display
+number (`:5`) and port (`8085`).
+
+This is a server-backed display rather than a static web page: `broadwayd`
+relays the GTK window over a local connection, and `--system-file`/`d` dumps
+read and write files on the machine running the application. The launcher
+binds to `127.0.0.1` and has no authentication or TLS; use it locally unless
+you put it behind an appropriate proxy.
+
 ## Running from OCaml command line
 
 You might be able to get this working from an interactive top level, eg `ocaml`
