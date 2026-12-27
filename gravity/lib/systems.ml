@@ -1,5 +1,4 @@
-(* Loading gravitational systems from an S-expression file, parsed with
-   sexplib.
+(* Loading gravitational systems from an S-expression file.
 
    The format is a single list whose head is the system name and whose
    remaining items are properties:
@@ -11,8 +10,7 @@
 
    mass, pos and vel are required on each body. *)
 
-open Sexplib
-open Sexp
+type sexp = Atom of string | List of sexp list
 
 type point = float * float
 type body = (float * float * float) * (float * point * point)
@@ -23,6 +21,77 @@ exception Parse_error of string
 let failf fmt = Printf.ksprintf (fun m -> raise (Parse_error m)) fmt
 let fold ~atom ~list = function | Atom a -> atom a | List l -> list l
 let fail msg _ = failf "%s" msg
+
+let parse_sexp input =
+  let n = String.length input in
+  let pos = ref 0 in
+  let error () = failwith "invalid S-expression" in
+  let skip_ws () =
+    let rec loop () =
+      if !pos < n then
+        match input.[!pos] with
+        | ' ' | '\t' | '\n' | '\r' -> incr pos; loop ()
+        | ';' ->
+          while !pos < n && input.[!pos] <> '\n' do incr pos done;
+          loop ()
+        | _ -> ()
+    in
+    loop ()
+  in
+  let parse_string () =
+    let buf = Buffer.create 16 in
+    incr pos;
+    let rec loop () =
+      if !pos >= n then error ()
+      else
+        match input.[!pos] with
+        | '"' -> incr pos; Buffer.contents buf
+        | '\\' ->
+          incr pos;
+          if !pos >= n then error ();
+          (match input.[!pos] with
+           | 'n' -> Buffer.add_char buf '\n'
+           | 't' -> Buffer.add_char buf '\t'
+           | 'r' -> Buffer.add_char buf '\r'
+           | '"' -> Buffer.add_char buf '"'
+           | '\\' -> Buffer.add_char buf '\\'
+           | c -> Buffer.add_char buf c);
+          incr pos; loop ()
+        | c -> Buffer.add_char buf c; incr pos; loop ()
+    in
+    loop ()
+  in
+  let parse_atom () =
+    let start = !pos in
+    while !pos < n &&
+      (match input.[!pos] with
+       | ' ' | '\t' | '\n' | '\r' | '(' | ')' | '"' | ';' -> false
+       | _ -> true)
+    do incr pos done;
+    if !pos = start then error ();
+    String.sub input start (!pos - start)
+  in
+  let rec parse () =
+    skip_ws ();
+    if !pos >= n then error ();
+    match input.[!pos] with
+    | '(' ->
+      incr pos;
+      let rec items acc =
+        skip_ws ();
+        if !pos >= n then error ()
+        else if input.[!pos] = ')' then (incr pos; List (List.rev acc))
+        else items (parse () :: acc)
+      in
+      items []
+    | ')' -> error ()
+    | '"' -> Atom (parse_string ())
+    | _ -> Atom (parse_atom ())
+  in
+  let s = parse () in
+  skip_ws ();
+  if !pos <> n then error ();
+  s
 
 let to_number s = try float_of_string s with Failure _ -> failf "not a number: %s" s
 let as_number = fold ~atom:to_number ~list:(fail "expected a number")
@@ -44,7 +113,7 @@ let body_of props =
    (one (numbers "mass"), pair (numbers "pos"), pair (numbers "vel")))
 
 let parse input : system =
-  let top = try of_string input with _ -> failf "cannot parse the S-expression" in
+  let top = try parse_sexp input with _ -> failf "cannot parse the S-expression" in
   match top with
   | List (Atom name :: items) ->
     (* the properties of a list form, as (name, property atoms) pairs *)
@@ -68,19 +137,3 @@ let to_string ((name, desc), bodies) : string =
       (f mass) (point pos) (point vel) (f r) (f g) (f b)
   in
   Printf.sprintf "(%s\n  (desc \"%s\")%s)" name desc (String.concat "" (List.map body bodies))
-
-let load path =
-  let contents =
-    Format.printf "Loading system from %s..." path;
-    let ic = open_in path in
-    let s = really_input_string ic (in_channel_length ic) in
-    close_in ic; s
-  in
-  let (name, desc), bodies = parse contents in
-  (bodies, ((if name = "" then Filename.basename path else name), desc))
-
-let save path (bodies, name_desc) =
-  let contents = to_string (name_desc, bodies) in
-  let oc = open_out path in
-  output_string oc contents;
-  close_out oc

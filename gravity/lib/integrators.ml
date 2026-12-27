@@ -52,7 +52,8 @@ module RungeKutta4 (V: VECTOR) = struct
    *  Works for any vector space.
    *)
   open V
-  open ScalarOps (Scalar)
+  module SO = ScalarOps (V.Scalar)
+  open SO
 
 	let two = one + one
 	let six = two + two + two
@@ -121,7 +122,8 @@ end
    step, and an error-controlled advance with the controller exponent
    matched to the pair's order. *)
 module EmbeddedPair (V: VECTOR with module Scalar = Float) (T: TABLEAU) = struct
-  open VectorOps (V)
+  module VO = VectorOps (V)
+  open VO
 
   let n = List.length T.b
   let safety = 0.9
@@ -225,8 +227,10 @@ module HamiltonianARK5_4 = HamiltonianARK (DormandPrince45)
 
 
 module HamiltonianVerlet: INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
-  open VectorOps (V)
-  open ScalarOps (Scalar)
+  module VO = VectorOps (V)
+  open VO
+  module SO = ScalarOps (V.Scalar)
+  open SO
   include EqualStepsController
 
   let step dHdp dHdq dt (t,(q,p)) =
@@ -280,8 +284,10 @@ module Sym6 = struct
 end
 
 module Symplectic (C:COEFFICIENTS): INTEGRATOR = functor (V:VECTOR with module Scalar = Float) -> struct
-  open VectorOps (V)
-  open ScalarOps (Scalar)
+  module VO = VectorOps (V)
+  open VO
+  module SO = ScalarOps (V.Scalar)
+  open SO
   include EqualStepsController
 
   let step dHdp dHdq dt (t,(q,p)) =

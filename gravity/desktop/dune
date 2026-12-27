@@ -1,0 +1,9 @@
+(library
+ (name gravdesktop)
+ (wrapped false)
+ (modules cairo_render desktop gtktools)
+ (libraries gravlib unix cairo2 lablgtk3))
+
+(env
+  (dev
+    (flags (:standard -warn-error -A))))

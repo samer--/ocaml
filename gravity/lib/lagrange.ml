@@ -12,7 +12,8 @@
    points rotate rigidly with the line of centres; for eccentric orbits
    they drift with the true anomaly. *)
 
-open Algebra.VectorOps (Algebra.Float2D)
+module V = Algebra.VectorOps (Algebra.Float2D)
+open V
 
 (* L4 and L5 in the frame: the two equilateral vertices. They are
    independent of the mass ratio at this origin. *)

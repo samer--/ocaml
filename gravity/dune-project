@@ -1,4 +1,6 @@
-(lang dune 3.7)
+(lang dune 3.18)
+
+(using melange 0.1)
 
 (name gravity)
 
@@ -19,7 +21,7 @@
  (name gravity)
  (synopsis "Gravity simulator")
  (description "Gravity simulator with equations of motion derived by differentiation of Hamiltonian.")
- (depends ocaml dune core_bench cmdliner lablgtk3 cairo2 sexplib)
+ (depends ocaml dune cmdliner lablgtk3 cairo2 melange)
  (allow_empty)
  (tags
   (topics "to describe" your project)))

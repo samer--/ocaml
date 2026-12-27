@@ -27,9 +27,11 @@ The ideas behind this implementation are:
 
 ## Prequisites
 
-You need an OCaml with packages graphics, lablgtk2, cairo2 and cairo2-gtk.
-You might also need an X11 server unless you have a Gtk built for Mac OS using the native 
-graphics system. You can do `opam install . --deps-only` to install OCaml dependencies.
+You need an OCaml with packages lablgtk3, cairo2 and cmdliner.
+You might also need an X11 server unless you have a Gtk built for Mac OS using the native
+graphics system. The optional web build also needs Melange (tested with
+`melange.6.0.1-414` on OCaml 4.14 and Dune 3.20). You can do
+`opam install . --deps-only` to install OCaml dependencies.
 
 ## Building
 
@@ -95,6 +97,30 @@ relays the GTK window over a local connection, and `--system-file`/`d` dumps
 read and write files on the machine running the application. The launcher
 binds to `127.0.0.1` and has no authentication or TLS; use it locally unless
 you put it behind an appropriate proxy.
+
+## Running as a static web page (Melange)
+
+The simulation core and drawing are compiled to JavaScript with Melange and
+rendered on an HTML canvas, while the native GTK build remains available from
+the same code. Run
+
+    make web-serve
+
+to build the web assets (`dune build @web`) and serve them at
+<http://127.0.0.1:8000/web/>. The generated static site is in
+`_build/default/web/dist` (entry point `web/index.html`); that directory can be
+copied to any static web host.
+
+The command-line options can be passed as URL query parameters, for example:
+
+    /web/?system=three-body&integrator=sym4&fps=50&softness=0.002
+    /web/?system-file=my-system.sexp
+
+`system-file` is fetched from a URL relative to the server root, so the file must be
+available from the static site. The keyboard
+and mouse controls are the same as in the native application; pressing `d`
+downloads the current state as a timestamped system file instead of writing to
+`--dump-dir`.
 
 ## Running from OCaml command line
 

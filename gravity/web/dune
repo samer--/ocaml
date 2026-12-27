@@ -1,0 +1,14 @@
+(melange.emit
+ (target dist)
+ (alias web)
+ (module_systems (esm js))
+ (emit_stdlib true)
+ (preprocess (pps melange.ppx))
+ (modules web_ffi canvas_backend main_web)
+ (runtime_deps index.html)
+ (libraries gravlib melange.js))
+
+(env
+  (dev
+    (flags (:standard -warn-error -A))))
+

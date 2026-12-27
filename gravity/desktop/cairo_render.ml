@@ -1,0 +1,22 @@
+type ctx = Cairo.context
+
+let set_source_rgb = Cairo.set_source_rgb
+let set_source_rgba = Cairo.set_source_rgba
+let arc = Cairo.arc
+let close_path = Cairo.Path.close
+let move_to = Cairo.move_to
+let line_to = Cairo.line_to
+let rectangle = Cairo.rectangle
+let fill = Cairo.fill
+let stroke = Cairo.stroke
+let save = Cairo.save
+let restore = Cairo.restore
+let translate = Cairo.translate
+let scale = Cairo.scale
+let rotate = Cairo.rotate
+let set_line_width = Cairo.set_line_width
+let set_font_size = Cairo.set_font_size
+let select_font_face ctx family = Cairo.select_font_face ctx family
+let text_extents_width cr text = (Cairo.text_extents cr text).width
+let show_text = Cairo.show_text
+let device_to_user_distance = Cairo.device_to_user_distance

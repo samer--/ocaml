@@ -1,6 +1,7 @@
 (library
  (name gravlib)
- (libraries base cairo2 lablgtk3 sexplib))
+ (modes :standard melange)
+ (libraries))
 
 (env
   (dev

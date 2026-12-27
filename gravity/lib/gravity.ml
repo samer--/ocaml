@@ -49,8 +49,10 @@ module Gravity (V: VECTOR) = struct
    * including vectors over a symbolic field. Masses is a list
    * of scalars, while positions and momenta are lists of vectors.
    *)
-  open VectorOps (V) (* incudes types v(ector) and s(calar) *)
-  open ScalarOps (Scalar) (* field of vector space *)
+  module VO = VectorOps (V) (* incudes types v(ector) and s(calar) *)
+  open VO
+  module SO = ScalarOps (V.Scalar) (* field of vector space *)
+  open SO
   open List
 
   let two = one + one

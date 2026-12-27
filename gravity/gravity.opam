@@ -12,12 +12,11 @@ doc: "https://url/to/documentation"
 bug-reports: "https://github.com/samer--/ocaml/issues"
 depends: [
   "ocaml"
-  "dune" {>= "3.7"}
-  "core_bench"
+  "dune" {>= "3.18"}
   "cmdliner"
   "lablgtk3"
   "cairo2"
-  "sexplib"
+  "melange"
   "odoc" {with-doc}
 ]
 build: [
@@ -35,3 +34,4 @@ build: [
   ]
 ]
 dev-repo: "git+https://github.com/samer--/ocaml.git"
+x-maintenance-intent: ["(latest)"]

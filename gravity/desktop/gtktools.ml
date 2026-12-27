@@ -1,17 +1,7 @@
-open Utils
-
-type 'e selector = GObj.event_signals -> callback:('e -> bool) -> GtkSignal.id
-type 's link = | Link : 'e selector * ('s -> 'e -> 's * bool) -> 's link
-
-let link sel h = Link (sel, h)
+open Gravlib
+open Nbodysim
 
 type 's painter = (float * float) -> Cairo.context -> 's -> 's
-type 's system = 's              (* initial state *)
-               * ('s -> float)   (* get target frame period in seconds *)
-               * ('s -> bool)    (* state implies we should stop? *)
-               * 's painter      (* action to paint Cairo context and update state *)
-               * Gdk.Tags.event_mask list (* which events to respond to *)
-               * 's link list    (* events to connect *)
 
 type 's ui = {quit       : (unit -> unit)
              ;prepaint   : (unit -> unit)
@@ -20,37 +10,67 @@ type 's ui = {quit       : (unit -> unit)
              ;frame_period: (unit -> float)
              }
 
-let with_system setup (action: 's ui -> unit) (system: 's system) =
+let key_of_gdk ev =
+  let code, st = GdkEvent.Key.(keyval ev, state ev) in
+  let shifted = List.mem `SHIFT st in
+  match code with
+  | c when c = GdkKeysyms._Left  -> Some (if shifted then Shift_left  else Left)
+  | c when c = GdkKeysyms._Right -> Some (if shifted then Shift_right else Right)
+  | c when c = GdkKeysyms._Up    -> Some (if shifted then Shift_up    else Up)
+  | c when c = GdkKeysyms._Down  -> Some (if shifted then Shift_down  else Down)
+  | c when c >= 32 && c <= 126 -> Some (Char (Char.chr c))
+  | _ -> None
+
+let with_system setup action (app : (_, _, Cairo.context) Nbodysim.app) =
   let _ = GtkMain.Main.init () in
   let w = GWindow.window ~title:"Gravity" ~width:800 ~height:600
                          ~resizable:true ~focus_on_map:true () in
   let area = GMisc.drawing_area ~packing:w#add () in
   let quit _ = print_endline "Quitting"; GtkMain.Main.quit () in
-  let initial_state, frame_period, stop, draw_cr, event_masks, links = system in
-  let sref = ref initial_state in
+  let sref = ref app.initial in
 
   area#misc#set_can_focus true;
   area#misc#set_app_paintable true;
 
   ignore (w#connect#destroy ~callback:quit);
-  ignore (area#event#add event_masks);
+  ignore (area#event#add [ `KEY_PRESS; `BUTTON_PRESS; `SCROLL ]);
 
-  let connect_stateful_handler (Link (select_event, handler)) =
-    let callback ev =
-      let state, continue = handler (!sref) ev in
-      sref := state; continue
-    in ignore (select_event area#event#connect ~callback) in
+  ignore (area#event#connect#key_press ~callback:(fun ev ->
+    match key_of_gdk ev with
+    | None -> true
+    | Some key ->
+      let state, continue = app.key_press !sref key in
+      sref := state; continue));
 
-  List.iter connect_stateful_handler links;
-  let prepaint, paint = setup connect_stateful_handler draw_cr area w sref in
+  ignore (area#event#connect#button_press ~callback:(fun ev ->
+    let state, continue =
+      if GdkEvent.Button.button ev = 1 then
+        let shifted = GdkEvent.Button.state ev land 1 <> 0 in
+        app.button_press !sref
+          ~x:(GdkEvent.Button.x ev) ~y:(GdkEvent.Button.y ev) ~shift:shifted
+      else (!sref, true)
+    in
+    sref := state; continue));
+
+  ignore (area#event#connect#scroll ~callback:(fun ev ->
+    let dy = match GdkEvent.Scroll.direction ev with
+      | `SMOOTH -> GdkEvent.Scroll.delta_y ev
+      | `UP -> -1.0
+      | `DOWN -> 1.0
+      | `LEFT | `RIGHT -> 0.0
+    in
+    let state, continue = app.scroll !sref ~dy in
+    sref := state; continue));
+
+  let prepaint, paint = setup (fun _ -> ()) app.draw area w sref in
 
   w#present ();
   area#misc#grab_focus ();
-  Base.Exn.protect
-    ~finally: w#destroy
-    ~f: (fun () -> action { quit=GMain.quit; prepaint; paint
-                          ; frame_period = (fun () -> frame_period !sref)
-                          ; should_stop  = (fun () -> stop !sref)})
+  Fun.protect
+    ~finally:(fun () -> w#destroy ())
+    (fun () -> action { quit=GMain.quit; prepaint; paint
+                      ; frame_period = (fun () -> app.frame_period !sref)
+                      ; should_stop  = (fun () -> app.should_stop !sref)})
 
 
 let setup_double_buffer _connect draw_cr area _ sref =
@@ -114,6 +134,6 @@ let animate_with_loop (ui: 's ui) =
     else if Glib.Main.iteration false && not (ui.should_stop ()) then check_pending t
     else ()
   and update t =
-    ui.prepaint (); sleep_until t; ui.paint ();
+    ui.prepaint (); Desktop.sleep_until t; ui.paint ();
     check_pending (t +. ui.frame_period ())
-  in update (get_time ())
+  in update (Desktop.now ())

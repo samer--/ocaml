@@ -49,18 +49,6 @@ let setup_call_cleanup setup cleanup f =
     | Left y -> y
     | Right e -> raise e
 
-let get_time = Unix.gettimeofday
-
-let sleep_until target =
-  let rec delay t =
-    try ignore (Unix.select [] [] [] t)
-    with Unix.Unix_error(Unix.EINTR, _, _) ->
-      let remaining = target -. get_time () in
-      if remaining > 0.0 then delay remaining
-  in let remaining = target -. get_time () in
-  if remaining > 0.0 then delay remaining
-  (* else Printf.printf "!" *)
-
 let rec list_flip_map = function
   | []    -> fun _ -> []
   | x::xs -> let g = list_flip_map xs in fun f -> f x::g f
@@ -80,12 +68,3 @@ let rec repeat n thunk =
 let float_str x =
   if Float.is_integer x then Printf.sprintf "%.0f" x
   else Printf.sprintf "%g" x
-
-(* time execution *)
-let timeit n thunk =
-  let time_start = Sys.time () in
-  let result = repeat n thunk in
-  Printf.printf "Time: %g s" (Sys.time () -. time_start);
-  print_endline "";
-  result
-

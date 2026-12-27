@@ -3,79 +3,7 @@
  *)
 
 open Gravlib
-open Algebra.Float2D
 open Integrators
-
-(* Colours are (r, g, b) triples in 0..1. *)
-
-let red    = (1.0, 0.5, 0.5)
-let yellow = (1.0, 1.0, 0.5)
-let green  = (0.5, 1.0, 0.5)
-let blue   = (0.5, 0.5, 1.0)
-let white  = (1.0, 1.0, 1.0)
-
-(* ---- Predefined systems ----
-   Each system is a list of (colour, (mass, position, velocity)) tuples.
-   Positions and velocities are 2D vectors. *)
-
-let zeroV = (0.0, 0.0)
-let unit1 = (1.0, 0.0)
-let unit2 = (0.0, 1.0)
-
-let systems =
-  [ ("sun-two-planets",    "1 star, 2 planets"),
-    [ yellow, (500., zeroV          , zeroV)
-    ; blue,   (10. , unit1          ,  1.0 *> unit2)
-    ; red,    (0.1 , negV (unit1)   , -1.0 *> unit2)
-    ]
-  ; ("sun-contra-planets", "1 star, 3 planets (one retrograde)"),
-    [ yellow, (500.0, zeroV         , -0.15 *> unit2)
-    ; blue,   (50.0 ,  1.00 *> unit1,  1.10 *> unit2)
-    ; red,    (20.0 , -1.00 *> unit1,  1.00 *> unit2)
-    ; green,  (20.0 , -1.50 *> unit1,  1.00 *> unit2)
-    ]
-  ; ("sun-planet-moons",   "1 star, 1 planet, 2 moons"),
-    [ yellow, (500.0, zeroV           , -0.02 *> unit2)
-    ; blue,   (  8.0,  2.00 *> unit1  ,  1.00 *> unit2)
-    ; red,    (  0.1,  2.10 *> unit1  ,  1.60 *> unit2)
-    ; white,  (  0.5,  2.20 *> unit1  ,  1.40 *> unit2)
-    ]
-  ; ("sun-two-planets-moons",   "1 star, 2 planets, 1 moon, 1 spacecraft"),
-    [ yellow, (500.0, zeroV           , -0.02 *> unit2)
-    ; blue,   (  8.0,  2.00 *> unit1  ,  1.00 *> unit2)
-    ; green,  (  8.0, -4.00 *> unit1  , -0.70 *> unit2)
-    ; red,    (0.001,  2.10 *> unit1  ,  1.60 *> unit2)
-    ; white,  (  0.1,  2.20 *> unit1  ,  1.40 *> unit2)
-    ]
-  ; ("binary-suns",        "2 stars in tight orbit, 2 planets"),
-    [ yellow, (300.,   0.08  *> unit1, -2.0 *> unit2)
-    ; blue,   (300., (-0.08) *> unit1,  2.0 *> unit2)
-    ; green,  ( 10.,  unit1          ,  1.5 *> unit2)
-    ; red,    (  0.1, negV (unit1)   , -1.5 *> unit2)
-    ]
-  ; ("three-body",         "Stable figure-8 three-body orbit"),
-    (* Stable figure-8 three-body orbit
-       https://joemcewen.github.io/_pages/codes/3body/
-       https://arxiv.org/abs/math/0011268 *)
-    (let a, b, v = (0.97000436, 0.24308753, (0.46620368, 0.4323657)) in
-    [ yellow, (256., (-.a,   b), negV v)
-    ; green,  (256., (  a, -.b), negV v)
-    ; red,    (256., zeroV     , 2. *> v)
-    ])
-  ]
-
-(* ---- Integrators ---- *)
-
-let integrators : ((module INTEGRATOR) * (string * string)) list =
-  [ (module HamiltonianRK4),        ("rk4",    "Runge-Kutta 4th order (not symplectic)")
-  ; (module HamiltonianARK3_2),     ("ark32",  "Runge-Kutta 3rd order (not symplectic)")
-  ; (module HamiltonianARK5_4),     ("ark54",  "Runge-Kutta 5th order (not symplectic)")
-  ; (module HamiltonianVerlet),     ("verlet", "Hamiltonian Verlet (symplectic, 2nd order)")
-  ; (module Symplectic (Sym2)),     ("sym2",   "Symplectic 2nd order (Yoshida)")
-  ; (module Symplectic (Sym3)),     ("sym3",   "Symplectic 3rd order (Yoshida)")
-  ; (module Symplectic (Sym4)),     ("sym4",   "Symplectic 4th order (Yoshida)")
-  ; (module Symplectic (Sym6)),     ("sym6",   "Symplectic 6th order (Yoshida)")
-  ]
 
 (* ---- CLI argument definitions ---- *)
 
@@ -84,8 +12,8 @@ open Cmdliner
 let system =
   let doc = "Predefined system to simulate." in
   let docv = "SYSTEM" in
-  let choices = Arg.enum (List.map (fun ((n,d),b) -> (n,(b,(n,d)))) systems) in
-  let default = let ((n,d),b) = List.nth systems 2 in (b,(n,d)) in
+  let choices = Arg.enum (List.map (fun ((n,d),b) -> (n,(b,(n,d)))) Scenarios.systems) in
+  let default = let ((n,d),b) = Scenarios.default_system in (b,(n,d)) in
   Arg.(value & opt choices default & info ["system"; "s"] ~doc ~docv)
 
 let integrator =
@@ -93,9 +21,9 @@ let integrator =
   let docv = "INTEGRATOR" in
   (* the enum value is the integrator's name, since first-class modules
      cannot be compared for the help output *)
-  let names = List.map (fun (_, (n, _)) -> n) integrators in
+  let names = List.map (fun (_, (n, _)) -> n) Scenarios.integrators in
   let choices = Arg.enum (List.map (fun n -> (n, n)) names) in
-  let default = List.nth names 4 in
+  let default = Scenarios.default_integrator in
   Arg.(value & opt choices default & info ["integrator"; "i"] ~doc ~docv)
 
 let fps =
@@ -128,7 +56,7 @@ let dump_dir =
 (* ---- Main ---- *)
 
 let load_system_file path =
-  try Systems.load path with
+  try Desktop.load_system path with
   | Systems.Parse_error m -> Printf.eprintf "%s: %s\n" path m; exit 1
   | Sys_error m -> Printf.eprintf "%s\n" m; exit 1
 
@@ -137,7 +65,7 @@ let run sys integrator_name fps0 softness bench_iters file_path dump_dir =
   let system, (system_name, system_desc) =
     Option.fold ~none:sys ~some:load_system_file file_path in
   let (module Integrator) =
-    fst (List.find (fun (_, (n, _)) -> n = integrator_name) integrators)
+    fst (Option.get (Scenarios.find_integrator integrator_name))
   in
   let module GravSim = Gravity.Sim2D (Integrator) in
   let colours, bodies = unzip system in
@@ -149,7 +77,6 @@ let run sys integrator_name fps0 softness bench_iters file_path dump_dir =
 
   match bench_iters with
   | Some num_iter ->
-    let open Core_bench in
     let energy_of_state, intcon, s0 = grav in
     let is = intcon.init (1.0 /. fps0) in
     let no_kick = Fun.(const id) in
@@ -158,13 +85,21 @@ let run sys integrator_name fps0 softness bench_iters file_path dump_dir =
       let _, is', st' = intcon.advance is no_kick st in
       is', st'
     in
+    let t0 = Desktop.now () in
+    ignore (iterate num_iter step (is, (0.0, s0)));
+    let elapsed = Desktop.now () -. t0 in
     let name = Printf.sprintf "system %s" system_name in
-    let run () = ignore (iterate num_iter step (is, (0.0, s0))) in
-    Bench.bench [Bench.Test.create ~name run]
+    Format.printf "%s: %d iterations in %.3f s (%.1f iters/s)\n%!"
+      name num_iter elapsed (float_of_int num_iter /. elapsed)
   | None ->
-    Nbodysim.gtk_system grav (system_name, system_desc) masses colours
-      (1.0 /. fps0) (get_time () +. 0.5) dump_dir
-    |> Gtktools.(with_system setup_pixmap_backing animate_with_loop)
+    let module App = Nbodysim.Make (Cairo_render) in
+    let app = App.app grav (system_name, system_desc) masses colours
+        (1.0 /. fps0) (Desktop.now () +. 0.5)
+        ~now:Desktop.now ~dump_name:Desktop.dump_name
+        ~save_dump:(Desktop.save_dump dump_dir)
+    in
+    Gtktools.with_system Gtktools.setup_pixmap_backing
+      Gtktools.animate_with_loop app
 
 let cmd =
   let doc = "Gravitational motion simulator with symbolic equation derivation." in
@@ -180,9 +115,9 @@ let cmd =
           symbolically from the Hamiltonian at startup, then evaluated \
           numerically each frame.";
       `S "SYSTEMS" ]
-    @ List.map man_entry (List.map (fun ((n,d),_) -> (n,d)) systems)
+    @ List.map man_entry (List.map (fun ((n,d),_) -> (n,d)) Scenarios.systems)
     @ [ `S "INTEGRATORS" ]
-    @ List.map man_entry (List.map (fun (_,(n,d)) -> (n,d)) integrators)
+    @ List.map man_entry (List.map (fun (_,(n,d)) -> (n,d)) Scenarios.integrators)
     @ [ `S "KEYBOARD CONTROLS";
         `P "Press q to quit, or h to display the available keyboard controls";
         `S Manpage.s_examples;
